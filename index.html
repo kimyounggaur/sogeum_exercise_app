@@ -62,7 +62,7 @@ ol.st{list-style:none;margin:0;padding:0;border-top:2px solid var(--ink)}ol.st l
 </head>
 <body>
 <header class="top"><div class="in"><div><h1>소금 양손 3D</h1>
-<p>국립국악원 교재 사진에 맞춰 쥔 두 손입니다. 음을 누르면 그 운지를 잡고, 끌면 돌려 볼 수 있습니다. 실제 연주와 다른 곳을 알려 주세요.</p></div><button id="startask">강사 확인 시작</button></div></header>
+<p>국립국악원 교재 사진에 맞춰 쥔 두 손입니다. 음을 누르면 그 운지를 잡고 소리가 납니다. 끌면 돌려 볼 수 있습니다. 실제 연주와 다른 곳을 알려 주세요.</p></div><button id="startask">강사 확인 시작</button></div></header>
 <div class="work"><section id="stage" aria-label="소금을 쥔 두 손. 끌어서 돌려 봅니다">
 <div id="marks" aria-hidden="true"></div>
 <div id="now" aria-live="polite"><b id="nname">임</b><span id="ninfo">B♭4 · 평취</span></div>
@@ -72,7 +72,7 @@ ol.st{list-style:none;margin:0;padding:0;border-top:2px solid var(--ink)}ol.st l
 <section class="pick" aria-label="음 고르기"><div class="in">
 <div id="tabs" role="group" aria-label="운지표와 강사 확인"></div>
 <div id="charts"><div id="lists"></div>
-<div id="own"><span>직접 여닫기</span><div id="six" style="display:flex;gap:8px;flex-wrap:wrap"></div><div id="more"><button id="play" aria-pressed="false">차례로 보기</button><button id="ghost" aria-pressed="false">손 비치게</button><button id="num" aria-pressed="true">지공 번호</button></div></div>
+<div id="own"><span>직접 여닫기</span><div id="six" style="display:flex;gap:8px;flex-wrap:wrap"></div><div id="more"><button id="play" aria-pressed="false">차례로 보기</button><button id="ghost" aria-pressed="false">손 비치게</button><button id="num" aria-pressed="true">지공 번호</button><button data-snd aria-pressed="true">소리 켬</button></div></div>
 <p id="hint"></p></div>
 <div id="ask" hidden>
 <div id="abody"><h2 id="aq"></h2><p id="awhy"></p><div id="aopts" role="radiogroup" aria-labelledby="aq"></div><label for="anote">덧붙일 말(적지 않아도 됩니다)</label><input id="anote" type="text" autocomplete="off"></div>
@@ -84,7 +84,7 @@ ol.st{list-style:none;margin:0;padding:0;border-top:2px solid var(--ink)}ol.st l
 <section class="band files" id="glb"><div class="in"><h2>전통 소금 GLB를 만들었습니다</h2>
 <p>음마다 손을 따로 만들지 않고, 손가락 여섯 개를 여닫는 뼈대 한 벌에 44음의 운지 자료를 담았습니다. 아래 화면은 웹앱에 넣는 파일을 그대로 연 것입니다.</p>
 <div id="gstage" role="region" aria-label="앱용 GLB. 끌어서 돌려 봅니다"><button id="gopen">앱용 파일 열기 (2.8MB)</button><div id="gnow" aria-live="polite"><b id="gname"></b><span id="ginfo"></span></div></div>
-<div id="gbar" role="group" aria-label="차례로 짚기" hidden><button data-g="향악계" aria-pressed="false">향악계 차례로</button><button data-g="당악계" aria-pressed="false">당악계 차례로</button><button data-g="-">이전 음</button><button data-g="+">다음 음</button></div>
+<div id="gbar" role="group" aria-label="차례로 짚기" hidden><button data-g="향악계" aria-pressed="false">향악계 차례로</button><button data-g="당악계" aria-pressed="false">당악계 차례로</button><button data-g="-">이전 음</button><button data-g="+">다음 음</button><button data-snd aria-pressed="true">소리 켬</button></div>
 <dl class="list">
 <div><dt>웹앱</dt><dd class="n"><code>Sogeum_Trad_Hands_web.glb</code></dd><dd>2.8MB</dd><dd>2K 피부, 클립 23개. 손가락을 움직이는 코드 <code>sogeum-rig.js</code>와 함께 씁니다</dd></div>
 <div><dt>블렌더</dt><dd class="n"><code>Sogeum_Trad_Hands_master.glb</code></dd><dd>80MB</dd><dd>4K 피부, 8K 대나무, 클립 23개. 압축하지 않았습니다</dd></div>
@@ -131,6 +131,7 @@ ol.st{list-style:none;margin:0;padding:0;border-top:2px solid var(--ink)}ol.st l
 <dt>치수, 운지, 쥔 모양</dt><dd>국립국악원 『창작을 위한 국악기 이해와 활용 2』 3장 소금(이영섭) 61쪽 표 1과 그림 2, 63쪽 사진 3, 64쪽 사진 6·7</dd>
 <dt>엄지 자리와 막는 마디</dt><dd><a href="https://www.gugak.go.kr/ency/topic/view/109">국립국악원 국악사전 「소금」</a></dd>
 <dt>플라스틱 소금 치수</dt><dd><a href="https://koreascience.kr/article/CFKO201125752339304.pdf">박수홍 외(2011), 국악관악기 품질평가를 위한 음고특성분석</a>, 표 6의 PVC 평균</dd>
+<dt>소리</dt><dd>녹음이 아니라 화면에서 계산해 만드는 합성음입니다. 실제 소리 높이(적은 음보다 한 옥타브 위), 12평균율, A4 = 440Hz입니다. 플라스틱 교육용 운지표에서도 같은 합성음이 납니다. 실제 소금 녹음과 견주어 확인하지는 않았습니다.</dd>
 <dt>손, 아래팔, 피부</dt><dd>형태는 <a href="https://github.com/facebookresearch/MHR">Meta MHR</a>(Apache-2.0), 손등의 큰 색은 <a href="https://github.com/microsoft/Microsoft-Rocketbox">Microsoft Rocketbox</a>(MIT)를 바탕으로 했습니다. 손톱, 주름, 지문은 새로 만들었습니다. <a href="LICENSES.txt">사용 허락 문구</a></dd></dl></div></div></section>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
 <script type="module" src="js/app.js"></script>

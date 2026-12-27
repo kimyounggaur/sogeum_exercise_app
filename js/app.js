@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { OrbitControls } from "../vendor/OrbitControls.js";
 import { bambooMaterial, skinMaterial, studio, see } from "./skin.js";
 import { subdivide } from "./fine.js";
+import { sound, hush, claim, audible } from "./voice.js";
 
 const $ = (id) => document.getElementById(id), calm = matchMedia("(prefers-reduced-motion:reduce)");
 // 운지표: [이름, 음이름, 1공~6공(1 = 막음)]. 출처는 화면 아래 '근거'
@@ -100,6 +101,15 @@ function show() {
   document.querySelectorAll("[data-n]").forEach((b) => b.setAttribute("aria-pressed", same && b.dataset.n === st.note.join("-"))); document.querySelectorAll("#six .h").forEach((b, i) => { b.setAttribute("aria-pressed", !!st.goal[i]); b.setAttribute("aria-label", `${i + 1}공 ${st.goal[i] ? "막음" : "엶"}`); }); need = true;
 }
 function pick(i, j) { st.note = [i, j]; st.goal = [...CHART[st.chart].rows[i][1][j][2]].map(Number); if (calm.matches && D) { st.at = [...st.goal]; pose(); } show(); }
+// 소리: 운지표의 음은 적는 음이고 실제 소리는 한 옥타브 위다. "E♭5·E5"처럼 둘인 칸은 두 음을 이어 분다
+const STEP = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+const voices = (cell) => cell[1].split("·").map((p) => ({ midi: 12 * (+p.at(-1) + 2) + STEP[p[0]] - (p[1] === "♭" ? 1 : 0), fingering: cell[2] }));
+// 고른 칸을 잡고 소리 낸다. 손가락이 움직이는 동안(0.26초)은 기다렸다가 분다
+function blow(i, j, { dur = 1.5, delay } = {}) {
+  const before = st.goal.join(""); pick(i, j); claim(stopAll);
+  sound(voices(CHART[st.chart].rows[i][1][j]), { dur, delay: calm.matches ? 0 : delay ?? (before === st.goal.join("") ? 0 : 0.22) });
+}
+const stopAll = () => { play(false); hush(); };
 function chart(k) { st.chart = k; const c = CHART[k], move = c.kind !== st.kind; st.kind = c.kind; lists(); if (move && D) { build(st.kind); pose(); frame(st.view); } pick(0, 0); }
 function look(v) { st.view = v; document.querySelectorAll("[data-v]").forEach((x) => x.setAttribute("aria-pressed", x.dataset.v === v)); if (D) frame(v); }
 function settle() { if (calm.matches && D) { st.at = [...st.goal]; st.altAt = [...st.alt]; st.liftAt = st.lift; pose(); } }
@@ -138,13 +148,13 @@ function selectOpt(idx) {
 }
 function ask(on) {
   asking = on; document.body.classList.toggle("asking", on); clearInterval(beat); beat = 0; $("charts").hidden = on; $("ask").hidden = !on;
-  if (on) { play(false); if (step >= ASK.length) step = 0; showAsk(); }
+  if (on) { stopAll(); if (step >= ASK.length) step = 0; showAsk(); }
   else { st.alt = [0, 0, 0]; st.lift = 1; settle(); $("now").setAttribute("aria-live", timer ? "off" : "polite"); }
   lists(); show(); need = true;
 }
 
 let timer = 0;
-function play(on) { clearInterval(timer); timer = 0; $("play").setAttribute("aria-pressed", on); $("play").textContent = on ? "멈추기" : "차례로 보기"; $("now").setAttribute("aria-live", on ? "off" : "polite"); if (!on) return; const next = () => { let [i, j] = st.note || [0, -1]; const R = CHART[st.chart].rows; if (++j >= R[i][1].length) { j = 0; i = (i + 1) % R.length; } pick(i, j); }; next(); timer = setInterval(() => { if (!seen || document.hidden) return; next(); }, 1300); }
+function play(on) { if (timer && !on) hush(); clearInterval(timer); timer = 0; $("play").setAttribute("aria-pressed", on); $("play").textContent = on ? "멈추기" : "차례로 보기"; $("now").setAttribute("aria-live", on ? "off" : "polite"); if (!on) return; const next = () => { let [i, j] = st.note || [0, -1]; const R = CHART[st.chart].rows; if (++j >= R[i][1].length) { j = 0; i = (i + 1) % R.length; } blow(i, j, { dur: 1, delay: 0.22 }); }; next(); timer = setInterval(() => { if (document.hidden || (!seen && !audible())) return; next(); }, 1300); }
 $("six").innerHTML = [1, 2, 3, 4, 5, 6].map((k) => `<button class="h" data-h="${k - 1}" aria-pressed="true">${k}</button>`).join("");
 $("views").innerHTML = Object.keys(VIEW).map((v) => `<button data-v="${v}" aria-pressed="${v === st.view}">${v}</button>`).join("");
 $("aopts").addEventListener("keydown", (e) => {
@@ -164,8 +174,8 @@ document.addEventListener("click", (e) => {
   else if (b.id === "aprev") { step = Math.max(0, step - 1); showAsk(); } else if (b.id === "anext") { step = Math.min(ASK.length, step + 1); showAsk(); }
   else if (b.id === "acopy") copy();
   else if (b.id === "aback") { ask(false); look("비스듬히"); chart("hyang"); }
-  else if (d.k) { play(false); if (asking) ask(false); chart(d.k); } else if (d.n) { play(false); pick(...d.n.split("-").map(Number)); }
-  else if (d.h) { play(false); st.goal[+d.h] = 1 - st.goal[+d.h]; if (calm.matches && D) { st.at = [...st.goal]; pose(); } show(); }
+  else if (d.k) { stopAll(); if (asking) ask(false); chart(d.k); } else if (d.n) { play(false); blow(...d.n.split("-").map(Number)); }
+  else if (d.h) { play(false); hush(); st.goal[+d.h] = 1 - st.goal[+d.h]; if (calm.matches && D) { st.at = [...st.goal]; pose(); } show(); }
   else if (d.v) look(d.v);
   else if (b.id === "play") play(!timer);
   else if (b.id === "ghost") { const on = b.getAttribute("aria-pressed") !== "true"; b.setAttribute("aria-pressed", on); see.value = on ? 0.42 : 1; need = true; }

@@ -11,7 +11,7 @@
    소금용 사본에서 더 바꾼 것(2026-12-26): 사진 피부 1의 큰 색만 남기고 얼룩과 굳은 그늘을 지웠다. 주름, 손금, 지문, 땀구멍, 핏줄, 손톱은 계산으로 새로 그렸다. 지문은 실제 사람의 것이 아니다.
 3) three.js r170 - MIT License - https://github.com/mrdoob/three.js   (뷰어의 vendor 폴더: three, OrbitControls, GLTFLoader, BufferGeometryUtils)
 4) meshoptimizer - MIT License, Copyright (c) 2016-2026 Arseny Kapoulkine - https://github.com/zeux/meshoptimizer   (압축, 뷰어의 압축 풀기)
-5) 소금의 형태, 대나무와 실 그림, 손의 자세와 클립, sogeum-rig.js, fingerings.json은 이 작업에서 만들었다.
+5) 소금의 형태, 대나무와 실 그림, 손의 자세와 클립, sogeum-rig.js, fingerings.json, 합성음 코드(sogeum-engine.js, sogeum-sound.js, voice.js)는 이 작업에서 만들었다.
    치수와 운지, 쥐는 자세는 국립국악원 『창작을 위한 국악기 이해와 활용 2』 3장 소금(이영섭)을 참고했다. 책의 사진과 그림은 넣지 않았다.
 
 ==================== Microsoft Rocketbox ====================
