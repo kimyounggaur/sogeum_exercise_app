@@ -1,0 +1,36 @@
+"""실제 인체 모델(MHR LOD1)의 아래팔을 공용 손의 열린 팔 끝에 이어 붙인다. 굵기는 이음 자리에서 손에 맞추고 서서히 모델의 굵기로 돌아간다. 길이 mm"""
+from mhrarm import *
+import trimesh
+from scipy.ndimage import gaussian_filter, gaussian_filter1d
+def rigid(A,B):
+    a,b=A.mean(0),B.mean(0); U,S,Vt=np.linalg.svd((A-a).T@(B-b)); D=np.diag([1,1,np.sign(np.linalg.det(U@Vt))]); R=(U@D@Vt).T; s=(S*np.diag(D)).sum()/((A-a)**2).sum(); return s,R,b-s*R@a
+def loop(V,F):
+    m=trimesh.Trimesh(V,F,process=False); v,f=trimesh.remesh.subdivide_loop(V,F,1); return v,f
+def between(a,b):
+    v=np.cross(a,b); c=a@b; K=np.array([[0,-v[2],v[1]],[v[2],0,-v[0]],[-v[1],v[0],0]]); return np.eye(3)+K+K@K/(1+c)
+NPH=360
+def sample(mesh,cen,ex,ey,az,us,far=90):
+    """축을 따라 자른 자리마다 둘레 각도의 반지름"""
+    from embreex import rtcore_scene as rs
+    from embreex.mesh_construction import TriangleMesh
+    S=rs.EmbreeScene(); TriangleMesh(S,mesh[0].astype(np.float32),mesh[1].astype(np.int32)); p=np.linspace(0,2*np.pi,NPH,endpoint=False); d=np.cos(p)[:,None]*ex+np.sin(p)[:,None]*ey; O=np.repeat(cen(us),NPH,0)+np.tile(d,(len(us),1))*far; q=S.run(O.astype(np.float32),np.tile(-d,(len(us),1)).astype(np.float32),output=1); t=np.where(q['primID']>=0,far-q['tfar'],np.nan); return t.reshape(len(us),NPH)
+def profile(h):
+    n,V,F,J,W,C,r=load(); ix={k:i for i,k in enumerate(n)}; P=h.rest*1000
+    pairs=[('r_wrist','wrist')]+[(f'r_{f}1',f'{f}-finger-phalanx-proximal') for f in ('index','middle','ring','pinky')]; s,R,t=rigid(np.array([C[ix[a]] for a,_ in pairs]),np.array([h.G0[h.jid[b]][:3,3]*1000 for _,b in pairs])); Q=s*V@R.T+t; el=s*R@C[ix['r_lowarm']]+t
+    w=h.G0[h.jid['wrist']][:3,3]*1000; f=h.G0[h.jid['forearm']][:3,3]*1000; a=(f-w)/np.linalg.norm(f-w)
+    # 공용 손 아래팔의 가운데 선: 단면의 가운데를 곧은 선으로
+    H=trimesh.Trimesh(P,h.F,process=True); ss=np.arange(45,96,5.); cs=[]
+    for u in ss: g=H.section(plane_origin=w+a*u,plane_normal=a); e=max(g.discrete,key=len); x=e[:-1]; L=np.linalg.norm(np.diff(e,axis=0),axis=1); cs.append(((e[:-1]+e[1:])/2*L[:,None]).sum(0)/L.sum())
+    cs=np.array(cs); A=np.c_[np.ones(len(ss)),ss]; k=np.linalg.lstsq(A,cs,rcond=None)[0]; ax=k[1]/np.linalg.norm(k[1]); c0=k[0]; print('가운데 선: 손목 관절에서 벗어남',np.round(c0-w,1),'축',ax.round(3),'직선에서 벗어남',np.abs(A@k-cs).max().round(2),'mm')
+    ex=np.cross([0,1.,0],ax); ex/=np.linalg.norm(ex); ey=np.cross(ax,ex); cenS=lambda u: c0+np.asarray(u)[:,None]*ax
+    # MHR 팔: 손목 관절을 중심으로 축을 맞춰 돌린다
+    b=(el-w)/np.linalg.norm(el-w); T=between(b,ax); arm=np.linalg.norm(Q-w,axis=1)<460; FF=F[arm[F].all(1)]; used=np.unique(FF); mp=np.full(len(Q),-1); mp[used]=np.arange(len(used)); Vm,Fm=loop((Q[used]-w)@T.T,mp[FF]); Vm,Fm=loop(Vm,Fm)
+    M=trimesh.Trimesh(Vm,Fm,process=False); us=np.arange(40,276,4.); cm=[]
+    for u in us: g=M.section(plane_origin=ax*u,plane_normal=ax); e=min((e for e in g.discrete if len(e)>20),key=lambda e: np.linalg.norm(e.mean(0)-ax*u)); L=np.linalg.norm(np.diff(e,axis=0),axis=1); cm.append(((e[:-1]+e[1:])/2*L[:,None]).sum(0)/L.sum())
+    cm=np.array(cm); off=cm-us[:,None]*ax; off=gaussian_filter1d(off,2.,axis=0); cenM=lambda u: np.asarray(u)[:,None]*ax+np.stack([np.interp(u,us,off[:,i]) for i in range(3)],1)
+    uS=np.arange(30,97,1.); uM=np.arange(40,272,2.); RS=sample((P,h.F),cenS,ex,ey,ax,uS); RM=sample((Vm,Fm),cenM,ex,ey,ax,uM); return dict(c0=c0,ax=ax,ex=ex,ey=ey,w=w,uS=uS,RS=RS,uM=uM,RM=RM,off=off,us=us)
+if __name__=='__main__':
+    h=SG('../hand/web'); p=profile(h); import matplotlib; matplotlib.use('Agg'); import matplotlib.pyplot as plt
+    print('빈 칸',np.isnan(p['RS']).sum(),np.isnan(p['RM']).sum()); f,a=plt.subplots(1,3,figsize=(20,5)); 
+    for u in (50,60,70,80,90,96): a[0].plot(p['RS'][int(u-30)],label=f'S{u}'); a[0].plot(p['RM'][np.argmin(abs(p['uM']-u))],'--',label=f'M{u}')
+    a[0].legend(ncol=2,fontsize=7); K=np.array([p['RS'][int(u-30)]/p['RM'][np.argmin(abs(p['uM']-u))] for u in range(50,97,4)]); [a[1].plot(k,label=str(u)) for u,k in zip(range(50,97,4),K)]; a[1].legend(); a[2].plot(p['uS'],np.nanmean(p['RS'],1)); a[2].plot(p['uM'],np.nanmean(p['RM'],1)); a[2].plot(p['uM'],np.nanmin(p['RM'],1),':'); a[2].plot(p['uM'],np.nanmax(p['RM'],1),':'); a[2].plot(p['uS'],np.nanmin(p['RS'],1),':'); a[2].plot(p['uS'],np.nanmax(p['RS'],1),':'); plt.tight_layout(); plt.savefig('/home/claude/work/sg/s2/prof.png',dpi=55); print('둘레(mm): MHR',[(int(u),int(np.nanmean(p['RM'][np.argmin(abs(p['uM']-u))])*2*np.pi)) for u in (60,96,150,200,250)],'손',[(u,int(np.nanmean(p['RS'][u-30])*2*np.pi)) for u in (40,60,80,96)])

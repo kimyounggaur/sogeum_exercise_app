@@ -1,0 +1,15 @@
+"""전달 묶음. 한글 이름은 파이썬 zipfile로 묶어야 깨지지 않는다"""
+import zipfile,os,glob,hashlib
+G='/home/claude/work/sg/s3/glb/'; K='/home/claude/work/sg/s3/kit/'; O='/mnt/user-data/outputs/소금 전통 GLB/'; os.makedirs(O,exist_ok=True)
+[os.remove(p) for p in glob.glob(O+'*')]
+doc=[(K+'사양.md','사양.md'),(K+'LICENSES.txt','LICENSES.txt')]; fj=(K+'fingerings.json','fingerings.json'); g=lambda *n:[(G+x,x) for x in n]
+Z={'소금 전통 GLB 앱용과 악기.zip':g('Sogeum_Trad_Hands_web.glb','Sogeum_Trad.glb')+[(K+'sogeum-rig.js','sogeum-rig.js'),fj]+doc,
+ '소금 전통 GLB 블렌더용.zip':g('Sogeum_Trad_Hands_master.glb')+[fj]+doc,
+ '소금 전통 GLB 한 손.zip':g('Sogeum_Trad_LeftHand.glb','Sogeum_Trad_RightHand.glb')+doc,
+ '소금 전통 GLB 운지별.zip':[(p,'운지별/'+os.path.basename(p)) for p in sorted(glob.glob(G+'운지별/*.glb'))]+[fj]+doc}
+h=lambda b:hashlib.sha256(b).hexdigest()
+for n,f in Z.items():
+    with zipfile.ZipFile(O+n,'w',zipfile.ZIP_DEFLATED,compresslevel=6) as z: [z.write(a,b) for a,b in f]
+    with zipfile.ZipFile(O+n) as z:
+        assert z.testzip() is None and all(h(z.read(b))==h(open(a,'rb').read()) for a,b in f); print(n,round(os.path.getsize(O+n)/1e6,1),'MB',len(f),'개')
+import shutil; shutil.copy(K+'한눈에 보기.jpg',O+'소금 전통 한눈에 보기.jpg'); print(sorted(os.listdir(O)))

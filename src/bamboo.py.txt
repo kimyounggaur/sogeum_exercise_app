@@ -1,0 +1,26 @@
+"""대나무 그림: 길이 방향 u(취구쪽 끝 -> 관 끝), 둘레 v. 계산으로 만든 무늬"""
+import numpy as np, sys
+from PIL import Image
+from scipy.ndimage import gaussian_filter, zoom
+import tube as TB
+def make(W,H,path,q=90):
+    g=np.random.default_rng(7); L=TB.RIGHT_END-TB.LEFT_END; x=TB.LEFT_END+(np.arange(W)+.5)/W*L; v=(np.arange(H)+.5)/H
+    def noise(sx,sy): 
+        n=gaussian_filter(g.normal(size=(H,W)),(sy,sx),mode='wrap'); return (n-n.mean())/n.std()
+    k=W/2048; fib=.55*noise(70*k,.7*k)+.35*noise(150*k,1.8*k)+.25*noise(22*k,.5*k); mott=noise(60*k,16*k); big=noise(260*k,60*k); fine=noise(1.2*k,.6*k)
+    base=np.array([203,166,108.])[None,None]+np.array([15,15,14.])[None,None]*(.42*fib+.45*mott+.5*big+.12*fine)[...,None]
+    # 취구 쪽은 뿌리에 가까워 짙다
+    d=np.clip((-28-x)/60,0,1)[None,:,None]; base=base*(1-.26*d)
+    for c,w,a in ((-39,1.1,.52),(39,1.0,.50),(164.5,1.2,.55),(328,1.2,.52),(-66,1.,.45),(-80,1.,.5)):
+        wob=c+gaussian_filter(g.normal(size=H),20*k,mode='wrap')*6; b=np.exp(-((x[None]-wob[:,None])/w)**2)[...,None]; halo=np.exp(-np.abs(x[None]-wob[:,None])/7)[...,None]; base=base*(1-a*b)*(1-.10*halo)
+    # 쌍골: 양옆으로 길게 팬 두 줄
+    for v0 in (.03,.52):
+        for a0,b0 in ((-37,37),(41,162),(167,326)): t=((v[:,None]-v0+.5)%1-.5)*H; m=((x>a0+2)&(x<b0-2)).astype(float); m=gaussian_filter(m,6*k)[None]; base=base*(1-(.30*np.exp(-(t/(5*k))**2)*m)[...,None])
+    # 뿌리 쪽 점무늬
+    s=gaussian_filter((g.random((H,W))>.9992).astype(float),(2.6*k,2.6*k)); s=s/s.max()*np.clip((-45-x)/12,0,1)[None]; base=base*(1-.5*np.clip(s*2,0,1)[...,None])
+    # 실 감개
+    for c,w in ((-23.6,8.4),(53.4,8.9),(141.3,8.4),(254,8.9),(343.8,8.5)):
+        m=(np.abs(x-c)<w/2); t=(x[m]-c)/.82; r=.80+.20*np.abs(np.cos(np.pi*t)); col=np.array([222,208,176.])*(1+.03*noise(2*k,4*k)[:,m][...,None]); base[:,m]=col*r[None,:,None]
+        for e in (c-w/2,c+w/2): z=np.exp(-((x-e)/.7)**2)[None,:,None]; base=base*(1-.30*z)
+    Image.fromarray(np.clip(base,0,255).astype(np.uint8)).save(path,quality=q); print(path,W,H)
+make(4096,1024,'../out/bamboo_hi.jpg',93); make(2048,512,'../out/bamboo_web.jpg',84)

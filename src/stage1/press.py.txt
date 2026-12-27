@@ -1,0 +1,47 @@
+"""관에 닿은 살이 눌려 퍼지는 모양. 관 겉면을 벽으로 두고, 살을 얇은 막 + 탄성 바닥으로 푼다. 길이 mm"""
+import sys, os; sys.path[:0]=["/home/claude/work/sg/src","/home/claude/work/sg/s1"]; os.chdir("/home/claude/work/sg/src")
+import numpy as np
+from scipy import sparse as sp
+from scipy.spatial import cKDTree
+import tube as TB
+class Skin:
+    """이음새를 합친 그물"""
+    def __init__(s,h):
+        s.h=h; key=np.round(h.rest*1e5).astype(np.int64); _,s.first,inv=np.unique(key,axis=0,return_index=True,return_inverse=True); s.inv=inv.ravel(); s.n=len(s.first)
+        F=s.inv[h.F]; F=F[(F[:,0]!=F[:,1])&(F[:,1]!=F[:,2])&(F[:,0]!=F[:,2])]; s.F=F; E=np.unique(np.sort(np.concatenate([F[:,[0,1]],F[:,[1,2]],F[:,[2,0]]]),1),axis=0); i,j=np.r_[E[:,0],E[:,1]],np.r_[E[:,1],E[:,0]]; d=np.linalg.norm(h.rest[s.first][i]-h.rest[s.first][j],axis=1)*1000; w=1/np.maximum(d,.15); s.A=sp.csr_matrix((w,(i,j)),shape=(s.n,s.n)); s.A=sp.diags(1/np.asarray(s.A.sum(1)).ravel())@s.A; s.e=np.bincount(i,d,s.n)/np.bincount(i,minlength=s.n); s.fam=h.fam[s.first]
+    def normals(s,X):
+        F=s.F; n=np.cross(X[F[:,1]]-X[F[:,0]],X[F[:,2]]-X[F[:,0]]); o=np.zeros_like(X); [np.add.at(o,F[:,k],n) for k in range(3)]; area=np.zeros(len(X)); a=np.linalg.norm(n,axis=1)/6; [np.add.at(area,F[:,k],a) for k in range(3)]; return o/np.maximum(np.linalg.norm(o,axis=1,keepdims=True),1e-12),area
+def wall(X,holes,dome=.7):
+    """벽까지의 거리와 바깥 방향. 막은 지공 위에서는 살이 dome만큼 볼록하게 들어간다"""
+    r=TB.radius(X[:,0]); q=np.hypot(X[:,1],X[:,2]); d=q-r; n=np.c_[np.zeros(len(X)),X[:,1]/np.maximum(q,1e-9),X[:,2]/np.maximum(q,1e-9)]
+    out=(X[:,0]<TB.LEFT_END)|(X[:,0]>TB.RIGHT_END); d=np.where(out,9.,d)
+    for k in holes:
+        cx,dm=TB.HOLES[k]; rho=np.hypot(X[:,0]-cx,X[:,2])/(dm/2); m=(X[:,1]>0)&(rho<1); d=d+np.where(m,dome*(1-rho**2),0)
+    return d,n
+def press(S,X,sign,holes,ell=1.1,keep=.75,iters=60,reach=9.,spread=2.4,cap=.55,wrap=.8):
+    """X: 이음새 합친 정점의 실제 좌표. 1) 파고든 살을 벽까지 밀고 2) 밀린 부피의 일부를 둘레로 부풀리고 3) 경계를 고르게 한다.
+    돌려주는 값: 변위 U, 닿은 정점, 부피와 부풀기"""
+    N,area=S.normals(X); N=N*sign; U=np.zeros_like(X); act=np.zeros(len(X),bool); d0,_=wall(X,holes); near=(d0<reach)&(S.fam!='forearm'); ix=np.where(near)[0]; info=dict(volume=0.,bulge=0.)
+    if not (d0[ix]<0).any(): return U,act,info
+    A=S.A[ix][:,ix]; x=X[ix]; n0=N[ix]; ar=area[ix]; fm=S.fam[ix]; g=(1/(1+S.e[ix]**2/(4*ell**2)))[:,None]
+    def project(u):
+        d,n=wall(x+u,holes); m=d<0; u=u.copy(); u[m]-=d[m,None]*n[m]; return u,m
+    u,m=project(np.zeros_like(x))
+    for it in range(iters): u,m=project(g*(A@u))
+    b=np.zeros(len(ix)); top=0.
+    for f in np.unique(fm[m]):                      # 손가락마다 따로
+        k=fm==f; c=m&k; V=float((ar[c]*np.maximum(0,-(u[c]*n0[c]).sum(1))).sum()); r,_=cKDTree(x[c]+u[c]).query(x[k]+u[k]); w=np.exp(-(r/spread)**2)*(~m[k]); q=float((ar[k]*w).sum()); a=min(cap,keep*V/max(q,1e-9)); b[k]=a*w; info['volume']+=V; top=max(top,a)
+    v=u+b[:,None]*n0; v,m2=project(v)
+    # 닿은 자리 바로 옆 살은 관 겉면을 따라 감긴다
+    r=np.full(len(ix),99.)
+    for f in np.unique(fm[m]): k=fm==f; r[k]=cKDTree(x[m&k]+u[m&k]).query(x[k]+u[k])[0]
+    d,n=wall(x+v,holes); v=v-np.minimum(np.maximum(d,0),wrap*np.exp(-(r/1.9)**2))[:,None]*n; v,m2=project(v)
+    for it in range(4): v=np.where(m2[:,None],v,.6*v+.4*(A@v)); v,m2=project(v)
+    U[ix]=v; act[ix]=m2; info['bulge']=top; return U,act,info
+if __name__=='__main__':
+    import sys; from arm2 import *
+    B=json.load(open(D+'s1/pick.json')); 
+    for res in ('light','web'):
+        H=SG('../hand/'+res); S=Skin(H); print(res,'정점',S.n,'변',S.e[np.isin(S.fam,FOUR)].mean().round(2))
+        for s in 'LR':
+            f=np.array([-1 if s=='L' else 1,1,1.]); X=H.run(B[s]['pose'],np.array(B[s]['matrix']),S.first)[0]*f; t=time.time(); U,a,i=press(S,X,-1 if s=='L' else 1,(1,2,3) if s=='L' else (4,5,6)); d0,_=wall(X,(1,2,3) if s=='L' else (4,5,6)); d1,_=wall(X+U,(1,2,3) if s=='L' else (4,5,6)); print(s,'전 가장 깊이',d0.min().round(2),'뒤',d1.min().round(4),'움직임 최대',np.linalg.norm(U,axis=1).max().round(2),'부풀기',round(i['bulge'],2),'부피',round(i['volume'],1),{g:int((a&(S.fam==g)).sum()) for g in FOUR+('thumb','palm')},round(time.time()-t,1),'s')

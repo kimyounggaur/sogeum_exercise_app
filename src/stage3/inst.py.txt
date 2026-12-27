@@ -1,0 +1,17 @@
+"""악기 노드를 GLB에 담는다: Sogeum(빈 노드) 아래 관, 실, 표시점"""
+import tube3 as T3, tube as TB, numpy as np
+from tube3 import *
+TX='/home/claude/work/sg/s3/tex/'; NAMES={1:'1공',2:'2공',3:'3공',4:'4공',5:'5공',6:'6공',7:'칠성공 1',8:'칠성공 2'}
+def pick(V,UV,NN,F): u,i=np.unique(F.ravel(),return_inverse=True); return V[u]/1000,NN[u],UV[u],i.reshape(-1,3)
+def add(G,lod='master',tex=None,parent=None):
+    """tex: 그림 이름 -> 파일"""
+    t=dict(color=TX+'bamboo_color.png',normal=TX+'bamboo_normal.png',orm=TX+'bamboo_orm.png',icolor=TX+'inner_color.png',inormal=TX+'inner_normal.png',iorm=TX+'inner_orm.png',tcolor=TX+'thread_color.png',tnormal=TX+'thread_normal.png',torm=TX+'thread_orm.png'); t.update(tex or {}); o=LOD[lod]; V,UV,P=body(**o['body']); NN=normals(V,np.concatenate(list(P.values()))); TV,TU,TF=threads(**o['threads']); TN=normals(TV,TF)
+    mb=G.material('Bamboo',t['color'],t['normal'],t['orm'],coat=(.18,.22)); mi=G.material('BambooInside',t['icolor'],t['inormal'],t['iorm'],occ=False); mt=G.material('Thread',t['tcolor'],t['tnormal'],t['torm'])
+    root=G.node('Sogeum',parent,extras=dict(name='소금(전통)',origin='취구 한가운데의 관 축',axes='+x 관 끝(연주자 오른쪽), +y 지공 쪽, +z 연주자 쪽',dimensions='국립국악원 창작을 위한 국악기 이해와 활용 2, 61쪽 그림 2'))
+    G.node('Sogeum_Body',root,mesh=G.mesh('Sogeum_Body',[G.prim(*pick(V,UV,NN,P['bamboo']),mb),G.prim(*pick(V,UV,NN,P['inner']),mi)])); G.node('Sogeum_Thread',root,mesh=G.mesh('Sogeum_Thread',[G.prim(TV/1000,TN,TU,TF,mt)]))
+    G.node('Mouth',root,translation=[0.,float(base(np.array([0.]))[0])/1000,0.],extras=dict(name='취구',width_mm=17.2,height_mm=13.0))
+    for k,(c,d) in TB.HOLES.items(): G.node(f'Hole_{k}' if k<7 else f'Chilseong_{k-6}',root,translation=[c/1000,float(base(np.array([c]))[0])/1000,0.],extras=dict(name=NAMES[k],diameter_mm=d,from_mouth_mm=round(c,2)))
+    return root
+if __name__=='__main__':
+    from glb import GLB
+    G=GLB('소금(전통)','악기 모형과 그림: 이 작업에서 새로 만듦'); add(G); n=G.save('/home/claude/work/sg/s3/out_Sogeum_Trad.glb'); print('Sogeum_Trad.glb',round(n/1e6,1),'MB')

@@ -1,0 +1,105 @@
+"""3단계 악기 형상. 도면의 굵기(tube.py)에 마디 턱, 쌍골 홈, 둥글린 지공 테두리, 실제 실 감개를 더한다. 길이 mm
+x = 취구 가운데에서 관 끝 쪽, 각도 t = 지공 쪽(+y)에서 연주자 쪽(+z)으로"""
+import sys; sys.path[:0]=["/home/claude/work/sg/src"]
+import numpy as np
+from scipy.spatial import Delaunay
+import tube as TB
+L,RR=-88.2,TB.RIGHT_END; BORE=7.75; PLUG=TB.PLUG; TAU=2*np.pi
+NODES=((-39,.9,0),(39,1.,1),(164.5,1.05,2),(328,1.,3)); ROOT=((-66,.75,4),(-79.5,.8,5))      # 마디 자리, 턱의 세기, 흔들림 번호
+WRAPS=((-23.6,8.4),(53.4,8.9),(141.3,8.4),(254,8.9),(343.8,8.5)); PITCH=.52
+GROOVE=((-100.,(( -36,36,.45),(42,161,.70),(168,325,.62))),(80.,((-36,36,.35),(42,161,.50),(168,325,.72))))      # 쌍골: 손이 닿지 않는 두 줄
+MOUTH=(8.6,6.5); RHO=.42
+st=lambda x,a,b: (lambda q:q*q*(3-2*q))(np.clip((np.asarray(x,float)-a)/(b-a),0,1))
+def wob(k,t):
+    """마디 선이 둘레를 따라 흔들리는 정도(mm)"""
+    g=np.random.default_rng(100+k); return sum(g.uniform(.05,.26)/(n**.6)*np.cos(n*t+g.uniform(0,TAU)) for n in (1,2,3,5,8,13))
+def base(x):
+    """굵기: 도면에서 읽은 값. 취구 쪽 끝은 톱으로 자른 면이라 모서리만 둥글린다"""
+    x=np.asarray(x,float); r=TB.radius(np.maximum(x,-79.)); r=r+st(-x,79,86)*.9; e=np.clip((L+1.6)-x,0,1.6); r=r-(1.6-np.sqrt(np.maximum(1.6**2-e**2,0)))
+    e=np.clip(x-(RR-.7),0,.7); return r-(.7-np.sqrt(np.maximum(.49-e**2,0)))
+def ridge(x,t):
+    """마디: 껍질이 떨어진 가는 턱(scar)과 그 옆의 완만한 턱"""
+    h=np.zeros(np.broadcast(x,t).shape)
+    for c,a,k in NODES: d=x-(c+wob(k,t)); h=h+a*(.50*np.exp(-(np.abs(d+1.1)/.30)**2.4)-.16*np.exp(-((d+.25)/.50)**2)+.34*np.exp(-((d-1.5)/1.05)**2))
+    for c,a,k in ROOT: d=x-(c+1.4*wob(k,t)); h=h+a*(.42*np.exp(-(np.abs(d)/.55)**2.2)+.35*np.exp(-((d-1.8)/1.3)**2))
+    return h
+def groove(x,t):
+    h=np.zeros(np.broadcast(x,t).shape); r=TB.radius(np.clip(x,-80,None))
+    for a0,segs in GROOVE:
+        s=((t-np.radians(a0)+np.pi)%TAU-np.pi)*r
+        for a,b,dep in segs: m=st(x,a,a+5)*(1-st(x,b-34,b-1)); w=2.7+.5*np.sin(x/23.); h=h-dep*m*np.exp(-(np.abs(s)/w)**2.6)
+    return h
+def outer(x,t): return base(x)+ridge(x,t)+groove(x,t)
+def holes(): return [(c,d/2,d/2) for c,d in TB.HOLES.values()]+[(0.,)+MOUTH]
+def rows(dx,dn,wn=3.6):
+    """x 줄: 고르게, 마디와 양 끝에서는 촘촘하게"""
+    x=list(np.arange(L+2,RR-1.4,dx))
+    for c,_,_ in NODES+ROOT: x=[q for q in x if abs(q-c-.2)>wn]+list(np.arange(c+.2-wn,c+.2+wn+1e-6,dn))
+    return np.array(sorted(x+list(L+1.6*(1-np.cos(np.linspace(0,np.pi/2,5 if dx<2 else 3))))+list(RR-.7*(1-np.cos(np.linspace(0,np.pi/2,4 if dx<2 else 3))))))
+def sheet(xs,nt,rad,rings,nr,gap,sc=13.):
+    """구멍 뚫린 겉면을 펼친 채 나눈다. rad(x,t): 반지름. 돌려주는 값: 점(x,t), 면, 구멍마다 첫 고리의 번호"""
+    t=np.linspace(-np.pi,np.pi,nt+1); X,T=np.meshgrid(xs,t,indexing='ij'); P=np.c_[X.ravel(),T.ravel()]; keep=np.ones(len(P),bool); add=[]; own=[]
+    H=holes(); mid=lambda c,t0: rad(np.array([c]),np.array([t0]))[0]
+    for c,a,b in H:
+        R=mid(c,0.); z=R*np.sin(P[:,1]); f=np.hypot((P[:,0]-c)/(a+rings[-1]+gap),z/(b+rings[-1]+gap)); keep&=~((f<1)&(np.abs(P[:,1])<np.pi/2))
+    base_=P[keep]; n=len(base_)
+    for i,(c,a,b) in enumerate(H):
+        k=int(round(nr*(1.6 if i==len(H)-1 else 1.))); p=np.linspace(0,TAU,k,endpoint=False); own.append(n+np.arange(k))
+        for e in rings: x=c+(a+e)*np.cos(p); z=(b+e)*np.sin(p); r=np.array([mid(q,0.) for q in x]) if len(x)<400 else rad(x,0*x); th=np.arcsin(np.clip(z/r,-1,1)); th=np.arcsin(np.clip(z/rad(x,th),-1,1)); add.append(np.c_[x,th]); n+=k
+    P=np.r_[base_,np.concatenate(add)]; Q=P*[1,sc]; F=Delaunay(Q).simplices; C=P[F].mean(1); bad=np.zeros(len(F),bool)
+    for (c,a,b),o in zip(H,own):      # 구멍 안을 메운 면을 뺀다
+        q=P[o]; m=np.isin(F,o).all(1); bad|=m
+    u_,v_=Q[F[:,1]]-Q[F[:,0]],Q[F[:,2]]-Q[F[:,0]]; ar=u_[:,0]*v_[:,1]-u_[:,1]*v_[:,0]; bad|=np.abs(ar)<1e-7; F=F[~bad]; ar=ar[~bad]; F=np.where((ar>0)[:,None],F,F[:,[0,2,1]]); return P,F,own
+def place(P,r): return np.c_[P[:,0],r*np.cos(P[:,1]),r*np.sin(P[:,1])]
+def edge(P):
+    """지공 가장자리까지의 거리(mm, 펼친 면에서)"""
+    d=np.full(len(P),99.); R=TB.radius(P[:,0])
+    for c,a,b in holes(): z=R*np.sin(P[:,1]); rho=np.hypot((P[:,0]-c)/a,z/b); q=(rho-1)*np.where(rho>1e-6,np.hypot(P[:,0]-c,z)/np.maximum(rho,1e-6),a); d=np.where(np.abs(P[:,1])<np.pi/2,np.minimum(d,np.abs(q)),d)
+    return d
+def body(dx=1.,dn=.22,nt=144,rings=(0,.06,.14,.24,.34,.44,.7,1.1,1.7),nr=64,nb=144,dxb=5.,wall=7,flat=False):
+    """돌려주는 값: V, 부분마다 F, 펼침. flat: 앱용(마디 턱과 홈은 그림에 맡기고 굵기만)"""
+    rad=(lambda x,t: base(x)+groove(x,t)*.0) if flat else outer; xs=rows(dx,dn); P,F,own=sheet(xs,nt,rad,rings,nr,.35*dx if dx<2 else .8); e=edge(P); r=rad(P[:,0],P[:,1]); on=e<RHO; q=np.clip(RHO-e,0,RHO); r=r-np.where(on,RHO-np.sqrt(np.maximum(RHO**2-q**2,0)),0)
+    V=[place(P,r)]; UV=[np.c_[(P[:,0]-L)/(RR-L),P[:,1]/TAU+.5]]; part=dict(bamboo=[F[:,::-1]],inner=[]); n=len(P); r0=V[0]
+    # 관 속(취구 쪽은 막힘)
+    xb=np.r_[np.arange(PLUG,RR-.35,dxb),RR-.35]; B,FB,ob=sheet(xb,nb,lambda x,t:np.full(np.broadcast(x,t).shape,BORE),(0.,.8) if dx<2 else (0.,),nr,.6,sc=BORE); V.append(place(B,np.full(len(B),BORE))); UV.append(np.c_[(B[:,0]-PLUG)/(RR-PLUG),.26+.23*(B[:,1]/TAU+.5)]); part['inner'].append(FB+n); nB=n; n+=len(B)
+    # 지공 벽
+    for i,(o,u) in enumerate(zip(own,ob)):
+        k=len(o); A=r0[o]; Z=V[1][u]; w=np.linspace(0,1,wall+1)[:,None,None]; G=A*(1-w)+Z*w; g=G[:, np.r_[np.arange(k),0]]; V.append(g.reshape(-1,3)); per=np.arange(k+1)/k; UV.append(np.stack([np.tile(per*.5+.07*i,(wall+1,1)),np.repeat(np.linspace(.245,.02,wall+1)[:,None],k+1,1)],-1).reshape(-1,2)); a=(np.arange(wall)[:,None]*(k+1)+np.arange(k)[None]).ravel()+n; part['inner'].append(np.r_[np.c_[a,a+1,a+k+2],np.c_[a,a+k+2,a+k+1]]); n+=len(V[-1])
+    # 관 끝: 바깥 모서리에서 관 속 모서리까지
+    t=np.linspace(-np.pi,np.pi,nt+1); rO=float(rad(np.array([RR]),np.array([0.]))[0]); rs=np.r_[np.linspace(rO,BORE+.35,4),BORE+.15,BORE]; xsn=np.r_[np.full(4,RR),RR-.06,RR-.35]; g=np.stack([np.repeat(xsn[:,None],nt+1,1),rs[:,None]*np.cos(t),rs[:,None]*np.sin(t)],-1); V.append(g.reshape(-1,3)); UV.append(np.stack([np.tile(t/TAU+.5,(6,1)),np.repeat((.02+.225*(rs-BORE)/(rO-BORE))[:,None],nt+1,1)],-1).reshape(-1,2)); a=(np.arange(5)[:,None]*(nt+1)+np.arange(nt)[None]).ravel()+n; part['inner'].append(np.r_[np.c_[a,a+nt+2,a+1],np.c_[a,a+nt+1,a+nt+2]]); n+=len(V[-1])
+    # 취구 쪽 끝(막힌 뿌리 면)과 관 속 끝
+    for x0,rr,uvc,fl in ((L,float(rad(np.array([L]),np.array([0.]))[0]),(.25,.75,.235),1),(PLUG,BORE,(.75,.75,.1),0)):
+        nn=nt if fl else nb; t=np.linspace(-np.pi,np.pi,nn+1)[:-1]; rs=rr*np.linspace(1,0,7 if fl else 3)[:-1]; g=np.concatenate([np.stack([np.full(nn,x0-(0 if not fl else .25*(1-(q/rr)**2))),q*np.cos(t),q*np.sin(t)],-1) for q in rs]+[np.array([[x0-(.25 if fl else 0),0,0]])]); V.append(g); UV.append(np.c_[uvc[0]+uvc[2]*g[:,2]/rr,uvc[1]-uvc[2]*g[:,1]/rr]); T=[]
+        for q in range(len(rs)-1): a=n+q*nn+np.arange(nn); b=n+q*nn+(np.arange(nn)+1)%nn; T+=[np.c_[a,b,b+nn],np.c_[a,b+nn,a+nn]]
+        a=n+(len(rs)-1)*nn+np.arange(nn); b=n+(len(rs)-1)*nn+(np.arange(nn)+1)%nn; T.append(np.c_[a,b,np.full(nn,n+len(g)-1)]); T=np.concatenate(T); part['inner'].append(T if fl else T[:,::-1]); n+=len(g)
+    V=np.concatenate(V); UV=np.concatenate(UV); H=holes()
+    def face(T,want): C=V[T]; nn_=np.cross(C[:,1]-C[:,0],C[:,2]-C[:,0]); g=C.mean(1); return T if (nn_*want(g)).sum()>0 else T[:,::-1]
+    I=part['inner']; ax=lambda g:np.c_[0*g[:,0],-g[:,1],-g[:,2]]; I[0]=face(I[0],ax)
+    for i,(c,a,b) in enumerate(H): I[1+i]=face(I[1+i],lambda g:np.c_[c-g[:,0],0*g[:,1],-g[:,2]])
+    I[1+len(H)]=face(I[1+len(H)],lambda g:np.tile([1.,0,0],(len(g),1))); I[2+len(H)]=face(I[2+len(H)],lambda g:np.tile([-1.,0,0],(len(g),1))); I[3+len(H)]=face(I[3+len(H)],lambda g:np.tile([1.,0,0],(len(g),1))); part={k:np.concatenate(v) for k,v in part.items()}; return V,UV,part
+def threads(nt=96,ns=8,flat=False):
+    """실 감개. 실 한 줄의 굵기를 그대로 낸다. flat이면 둥근 띠로만 만들고 실은 그림에 맡긴다"""
+    V,UV,F=[],[],[]; n=0; t=np.linspace(-np.pi,np.pi,nt+1)
+    for i,(c,w) in enumerate(WRAPS):
+        N=int(round(w/PITCH)); w=N*PITCH; x0=c-w/2
+        if flat: x=np.r_[x0,x0+.05,x0+.22,np.linspace(x0+.6,x0+w-.6,4),x0+w-.22,x0+w-.05,x0+w]; h=np.r_[-.05,.24,.42,np.full(4,.47),.42,.24,-.05]
+        else:
+            ph=(np.arange(N*ns+1))/ns; x=x0+ph*PITCH; u=(ph%1-.5)*PITCH; h=.215+np.sqrt(np.maximum(.262**2-u*u,0)); h[0]=h[-1]=-.05
+        r=base(x)[:,None]+h[:,None]+(0 if flat else .02*np.sin(3*t[None]+x[:,None]*2+i)); g=np.stack([np.repeat(x[:,None],nt+1,1)+(0 if flat else (t/TAU)[None]*PITCH*np.sin(np.pi*np.clip((x-x0)/w,0,1))[:,None]*.9),r*np.cos(t),r*np.sin(t)],-1); V.append(g.reshape(-1,3)); UV.append(np.stack([np.tile((t/TAU+.5)*8,(len(x),1)),np.repeat(((x-x0)/PITCH)[:,None]/4,nt+1,1)],-1).reshape(-1,2)); a=(np.arange(len(x)-1)[:,None]*(nt+1)+np.arange(nt)[None]).ravel()+n; F.append(np.r_[np.c_[a,a+1,a+nt+2],np.c_[a,a+nt+2,a+nt+1]]); n+=len(V[-1])
+    return np.concatenate(V),np.concatenate(UV),np.concatenate(F)
+def outward(V,F,axis=True):
+    """면의 방향 점검: 겉면이 바깥을 보는 비율"""
+    C=V[F]; n=np.cross(C[:,1]-C[:,0],C[:,2]-C[:,0]); g=C.mean(1); return float(((n[:,1]*g[:,1]+n[:,2]*g[:,2])>0).mean())
+def normals(V,F,tol=1e-4):
+    """자리가 같은 정점을 묶어 넓이로 잰 노멀"""
+    _,i=np.unique(np.round(V/tol).astype(np.int64),axis=0,return_inverse=True); i=i.reshape(-1); f=np.cross(V[F[:,1]]-V[F[:,0]],V[F[:,2]]-V[F[:,0]]); n=np.zeros((i.max()+1,3)); [np.add.at(n,i[F[:,k]],f) for k in range(3)]; n/=np.maximum(np.linalg.norm(n,axis=1,keepdims=True),1e-12); return n[i]
+def closed(V,F,tol=1e-3):
+    _,i=np.unique(np.round(V/tol).astype(np.int64),axis=0,return_inverse=True); G=i.reshape(-1)[F]; G=G[(G[:,0]!=G[:,1])&(G[:,1]!=G[:,2])&(G[:,0]!=G[:,2])]; e=np.sort(np.concatenate([G[:,[0,1]],G[:,[1,2]],G[:,[2,0]]]),1); _,c=np.unique(e,axis=0,return_counts=True); return int((c==1).sum()),int((c>2).sum())
+def sense(V,F,tol=1e-3):
+    """이웃한 면이 같은 쪽을 보는지: 같은 방향으로 두 번 지나는 변의 수와 부피"""
+    _,i=np.unique(np.round(V/tol).astype(np.int64),axis=0,return_inverse=True); G=i.reshape(-1)[F]; ok=(G[:,0]!=G[:,1])&(G[:,1]!=G[:,2])&(G[:,0]!=G[:,2]); G=G[ok]; e=np.concatenate([G[:,[0,1]],G[:,[1,2]],G[:,[2,0]]]); _,c=np.unique(e,axis=0,return_counts=True); C=V[F[ok]]; return int((c>1).sum()),float(np.einsum('ij,ij->i',C[:,0],np.cross(C[:,1],C[:,2])).sum()/6)
+LOD=dict(master=dict(body={},threads={}),web=dict(body=dict(dx=5.,dn=1.2,nt=48,rings=(0,.2,.42,1.3),nr=26,nb=48,dxb=30.,wall=2,flat=True),threads=dict(nt=48,flat=True)))
+if __name__=='__main__':
+    for k,o in LOD.items():
+        V,UV,P=body(**o['body']); T,TU,TF=threads(**o['threads']); F=np.concatenate(list(P.values())); print(k,'관 정점',len(V),{a:len(b) for a,b in P.items()},'겉면 바깥 보기',round(outward(V,P['bamboo']),4),'열린 변, 겹친 변',closed(V,F),'뒤집힌 변, 부피',sense(V,F),'실 정점',len(T),'면',len(TF),'바깥',round(outward(T,TF),3)); np.savez(f'/home/claude/work/sg/s3/tmp/tube_{k}.npz',V=V,UV=UV,bamboo=P['bamboo'],inner=P['inner'],TV=T,TU=TU,TF=TF)
+        g=V[P['bamboo']].mean(1); rad=np.hypot(g[:,1],g[:,2]); print('  지공 자리 반지름',[round(float(outer(np.array([c]),np.array([0.]))[0]),2) for c,_ in TB.HOLES.values()])

@@ -1,0 +1,19 @@
+"""손 그림: 블렌더용 4K와 앱용 2K. 잔그늘은 색에 곱해 두고, 아래팔 끝은 투명도가 있는 조각을 따로 만든다"""
+import sys,os; sys.path[:0]=['/home/claude/work/sg/s3','/home/claude/work/sg/src','/home/claude/work/sg/s1','/home/claude/work/sg/s2']; os.environ['SG_HAND']='hand2'
+from webtex import *            # Map, slopes, sculptmap, O(s2/tex), nails
+T='/home/claude/work/sg/s3/tex/'; UVA=(.447,.993,.797,.993); FADE=(206.,258.); CUT=186.
+lin=lambda c:np.where(c<=.04045,c/12.92,((c+.055)/1.055)**2.4); srgb=lambda c:np.where(c<=.0031308,c*12.92,1.055*np.maximum(c,0)**(1/2.4)-.055)
+def along_fit():
+    """아래팔 그림의 세로 자리 v -> 손목에서의 거리(mm)"""
+    from solve import SG as S_; h=S_('/home/claude/work/sg/hand2/web'); m=h.meta; uv=h.UV/65535. if h.UV.max()>1.5 else h.UV; w=h.G0[h.jid['wrist']][:3,3]; f=h.G0[h.jid['forearm']][:3,3]; a=((h.rest-w)@((f-w)/np.linalg.norm(f-w)))*1000; k=np.arange(m['handVertices'],m['skinVertices']); v=uv[k,1]; q=(v>UVA[2]+.02)&(v<UVA[2]+.93*(UVA[3]-UVA[2])-1e-4); p=np.polyfit(v[q],a[k][q],1); print('  아래팔 v -> mm',p.round(2),'맞춤 오차',np.abs(np.polyval(p,v[q])-a[k][q]).max().round(3)); return p
+def mult(c,occ,k):
+    L=(lin(np.arange(256)/255.)).astype(np.float32); x=L[c]*(1-k+k*occ[...,None]); return np.clip(srgb(x)*255+.5,0,255).astype(np.uint8)
+if __name__=='__main__':
+    p=along_fit(); v0=(CUT-p[1])/p[0]; v1=(FADE[1]+1-p[1])/p[0]; json.dump(dict(u=[UVA[0],UVA[1]],v=[v0,v1],mm=[CUT,FADE[1]+1]),open(T+'arm.json','w')); print('  조각 v',round(v0,4),round(v1,4)); m=Map(4096); D=sculptmap(m); N=4096
+    for s in 'LR':
+        c=cv2.imread(O+s+'_color.png'); o=cv2.imread(O+s+'_orm.png'); occ=o[...,2].astype(np.float32)/255; big=mult(c,occ,.65); cv2.imwrite(T+f'hand_{s}_color.png',big,[cv2.IMWRITE_PNG_COMPRESSION,7]); n=cv2.imread(O+s+'_normal.png'); cv2.imwrite(T+f'hand_{s}_normal.png',n,[cv2.IMWRITE_PNG_COMPRESSION,7]); q=cv2.resize(o,(2048,2048),interpolation=cv2.INTER_AREA); q[...,0]=0; cv2.imwrite(T+f'hand_{s}_orm.png',q,[cv2.IMWRITE_PNG_COMPRESSION,7])
+        a0,a1,b0,b1=[int(round(x*N)) for x in (UVA[0],UVA[1],v0,v1)]; al=np.polyval(p,(np.arange(b0,b1)+.5)/N); al=1-st(al,*FADE); cut=np.dstack([big[b0:b1,a0:a1],np.repeat((al*255+.5).astype(np.uint8)[:,None],a1-a0,1)]); cv2.imwrite(T+f'arm_{s}_color.png',cut); cv2.imwrite(T+f'arm_{s}_normal.png',n[b0:b1,a0:a1]); print(s,'팔 끝 조각',cut.shape,'투명도',al[:2].round(2),al[-2:].round(2))
+        # 앱용: 손톱 둘레의 조각까지 노멀에 넣는다
+        H=np.load(O+s+'_height.npy').astype(np.float32)+D; out=np.zeros((2048,2048,3),np.float32)
+        for k in range(0,N,512): gx,gy=slopes(H,m,k,k+512); l=np.sqrt(gx*gx+gy*gy+1); out[k//2:k//2+256]=cv2.resize(np.stack([1/l,gy/l,-gx/l],2),(2048,256),interpolation=cv2.INTER_AREA)
+        out/=np.linalg.norm(out,axis=2,keepdims=True); cv2.imwrite(T+f'hand2k_{s}_normal.png',np.clip(out*127.5+128,0,255).astype(np.uint8)); cv2.imwrite(T+f'hand2k_{s}_color.png',cv2.resize(mult(c,occ,.5),(2048,2048),interpolation=cv2.INTER_AREA)); cv2.imwrite(T+f'hand1k_{s}_orm.png',cv2.resize(q,(1024,1024),interpolation=cv2.INTER_AREA)); print(s,'2K')

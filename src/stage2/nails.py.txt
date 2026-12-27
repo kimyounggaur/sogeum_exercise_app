@@ -1,0 +1,74 @@
+"""새 손톱: 손톱 바닥 곡면(B)에 붙은 판. 뿌리와 옆은 살 밑으로 들어가고, 끝은 손끝 둥근 선을 따라 짧게 다듬은 모양. 끝마디 틀, mm"""
+from nailfit import *
+from scipy.spatial import cKDTree
+TH=dict(thumb=.44,index=.38,middle=.39,ring=.37,pinky=.33)       # 판 두께
+st=lambda x,a,b: (lambda t: t*t*(3-2*t))(np.clip((np.asarray(x,float)-a)/(b-a),0,1))
+class Nail:
+    def __init__(s,f,d):
+        s.f=f; s.o,s.R,s.c,s.zc,s.xc=d['o'],d['R'],d['c'],d['zc'],d['xc']; s.th=TH[f]; s.W=d['W0']-(.55 if f!='thumb' else .75); s.zp=d['zp']-.25; s.zf=d['tip']+(1.15 if f!='thumb' else 1.35); s.b=.80*s.W; s.a=.72*s.W; s.outline()
+    def bed(s,x,z): return poly(np.asarray(x)-s.xc,(np.asarray(z)-s.zc)/6)@s.c
+    def pt(s,x,z): return np.stack([x,s.bed(x,z),z],-1)
+    def nrm(s,x,z,e=.02): a=(s.bed(x+e,z)-s.bed(x-e,z))/(2*e); b=(s.bed(x,z+e)-s.bed(x,z-e))/(2*e); n=np.stack([-a,np.ones_like(a),-b],-1); return n/np.linalg.norm(n,axis=-1,keepdims=True)
+    def outline(s,n=720):
+        """보이는 윤곽. 각도(가운데 기준)마다의 반지름 -> 고른 점"""
+        W,p,q=s.W,2.25,2.1; t=np.linspace(-1,1,2001)*.99999; k=np.abs(t)
+        zf=s.zf+s.b*(1-(1-k**p)**(1/p)); zp=s.zp-s.a*(1-(1-k**q)**(1/q)); sd=np.linspace(0,1,60)[1:-1]; X=np.r_[t*W,np.full(58,W),t[::-1]*W,np.full(58,-W)]+s.xc; Z=np.r_[zf,zf[-1]+(zp[-1]-zf[-1])*sd,zp[::-1],zp[0]+(zf[0]-zp[0])*sd]; s.zm=(s.zf+s.zp)/2; a=np.unwrap(np.arctan2(Z-s.zm,X-s.xc)); r=np.hypot(X-s.xc,Z-s.zm); o=np.argsort(a%(2*np.pi)); s.ang=np.linspace(0,2*np.pi,n,endpoint=False); s.rad=np.interp(s.ang,(a%(2*np.pi))[o],r[o],period=2*np.pi)
+        x,z=s.xc+s.rad*np.cos(s.ang),s.zm+s.rad*np.sin(s.ang); s.ol=np.c_[x,z]; s.ol3=s.pt(x,z); s.free=1-st(z,s.zf+.42*s.b,s.zf+1.25*s.b); s.tree=cKDTree(s.ol3)       # free: 1이면 살에서 떨어진 끝(자유연)
+    def dist(s,x,z):
+        """윤곽까지의 거리(바깥 +)와 끝 쪽 정도"""
+        d,i=s.tree.query(s.pt(x,z)); a=np.arctan2(z-s.zm,x-s.xc)%(2*np.pi); r=np.hypot(x-s.xc,z-s.zm); out=r>np.interp(a,s.ang,s.rad,period=2*np.pi); return np.where(out,d,-d),s.free[i]
+    def foot(s,q):
+        """바닥 곡면에 내린 발: (x,z), 높이"""
+        x,z=q[:,0].copy(),q[:,2].copy()
+        for _ in range(12):
+            n=s.nrm(x,z); H=((q-s.pt(x,z))*n).sum(1); x=x+.8*((q[:,0]-H*n[:,0])-x); z=z+.8*((q[:,2]-H*n[:,2])-z)
+        n=s.nrm(x,z); return x,z,((q-s.pt(x,z))*n).sum(1),n
+    flat=False            # True: 성긴 판용. 살 밑으로 들어가지 않고 살 위에 딱 맞게 얹힌다
+    def top(s,x,z):
+        """판 윗면의 높이(바닥에서). 살 밑으로 들어가는 쪽은 가라앉는다"""
+        d,fr=s.dist(x,z); return s.th-(1-fr)*(.10*st(d,-.9,0)+(0 if s.flat else .42)*st(d,-.05,.75)),d,fr
+    def plate(s,na=96,nr=12):
+        """판의 정점(끝마디 틀), 삼각형, 펼침, 노멀"""
+        a=np.linspace(0,2*np.pi,na,endpoint=False); R0=np.interp(a,s.ang,s.rad,period=2*np.pi); fr=np.interp(a,s.ang,s.free,period=2*np.pi); hid=(0 if s.flat else .75)*(1-fr); R1=R0+hid; u=1-(1-np.linspace(0,1,nr+1)[1:])**1.7; P,N=[],[]; e=.05
+        def xz(r): return s.xc+r*np.cos(a),s.zm+r*np.sin(a)
+        def surf(x,z,off=0.): h,_,_=s.top(x,z); return s.pt(x,z)+s.nrm(x,z)*(h+off)[:,None]
+        def sn(x,z): A=surf(x+e,z)-surf(x-e,z); B=surf(x,z+e)-surf(x,z-e); n=np.cross(B,A); return n/np.linalg.norm(n,axis=1,keepdims=True)
+        c=np.array([s.xc]),np.array([s.zm]); P.append(surf(*c)); N.append(sn(*c)); bev=.13
+        for k in u: x,z=xz((R1-bev)*k); P.append(surf(x,z)); N.append(sn(x,z))
+        # 둥근 테두리: 윗면 -> 옆 -> 아랫면
+        x,z=xz(R1); n0=s.nrm(x,z); out=np.stack([np.cos(a),0*a,np.sin(a)],1); out-=n0*(out*n0).sum(1,keepdims=True); out/=np.linalg.norm(out,axis=1,keepdims=True); base=s.pt(x,z); h,_,_=s.top(x,z)
+        for ang in (35,70,90): t=np.radians(ang); P.append(base-out*bev+out*bev*np.sin(t)+n0*(h-bev+bev*np.cos(t))[:,None]); N.append(out*np.sin(t)+n0*np.cos(t))
+        P.append(base+n0*np.minimum(.10,h-.17)[:,None]); N.append(out); P.append(base-out*.10+n0*np.minimum(-.02,h-.24)[:,None]); N.append(out*.5-n0*.8); x,z=xz(R1-1.1); P.append(s.pt(x,z)-s.nrm(x,z)*.12); N.append(-s.nrm(x,z))
+        V=np.concatenate(P); M=np.concatenate(N); M/=np.linalg.norm(M,axis=1,keepdims=True); F=[]; i=np.arange(na); j=(i+1)%na; F.append(np.c_[np.zeros(na,int),1+j,1+i])
+        for r in range(len(P)-2): A=1+r*na; B=A+na; F.append(np.c_[A+i,A+j,B+j]); F.append(np.c_[A+i,B+j,B+i])
+        F=np.concatenate(F); g=np.cross(V[F[:,1]]-V[F[:,0]],V[F[:,2]]-V[F[:,0]]); flip=(g*M[F].mean(1)).sum(1).sum()<0; F=F[:,::-1] if flip else F; return V,F,s.uv(V),M
+    CELL=256; HALF=7.6
+    def uv(s,V):
+        """그림 왼쪽 위의 칸(4096 기준 256 x 256)에 위에서 본 그대로 놓는다"""
+        k=FN.index(s.f); m=4.; x=(V[:,0]-s.xc)/s.HALF*.5+.5; z=(V[:,2]-(s.zm))/s.HALF*.5+.5; return np.c_[(m+x*s.CELL)/4096,(m+k*(s.CELL+6)+z*s.CELL)/4096]
+    def world(s,V): return V@s.R.T+s.o
+    def lip(s,H,d,fr,T):
+        """손톱 둘레 살의 높이: 뿌리와 옆은 판 위로 말려 올라온 덮개살, 끝은 판 밑에 붙은 살"""
+        lip=T+.15+.12*st(d,.25,.8); under=-.16; w=st(d,-.42,.30); fold=under*(1-w)+lip*w; g=st(d,.75,2.4); fold=fold*(1-g)+H*g
+        g2=st(d,-.05,1.4); tip=np.where(d<0,-.02-.12*st(-d,.5,1.4),-.03*(1-g2)+H*g2); return fold*(1-fr)+tip*fr
+    END=dict(thumb=-19.6,index=-17.8,middle=-20.2,ring=-19.,pinky=-17.4)      # 원본에서 손톱 옆 둔덕이 뚝 끊기는 자리(z)
+    def taper(s,q):
+        """원본의 손톱 옆 둔덕은 손끝 쪽에서 한 칸 만에 끊겨 혹처럼 보인다. 4mm에 걸쳐 비스듬히 낮춘다"""
+        out=q.copy(); near=(q[:,1]>s.bed(q[:,0],q[:,2])-3.2)&(q[:,2]<s.zp+4)&(q[:,2]>s.zf-3)&(np.abs(q[:,0]-s.xc)<s.W+3.6); ix=np.where(near)[0]; x,z,H,n=s.foot(q[ix]); d,_=s.dist(x,z); e=s.END[s.f]; cap=.03+2.*st(z,e-.8,e+8.); k=.35; a=np.clip(.5+.5*(cap-H)/k,0,1); low=cap*(1-a)+H*a-k*a*(1-a); w=(1-st(d,2.2,3.2))*st(d,-.9,.1); out[ix]=s.pt(x,z)+n*(H+(low-H)*w)[:,None]; m=(np.abs(H)<2.6)&(np.abs((low-H)*w)>1e-3); out[ix[~m]]=q[ix[~m]]; return out,ix[m]
+    def sculpt(s,q,soft=False):
+        """손톱 둘레의 살. q: 끝마디 틀의 정점 -> 새 자리, 얼마나 움직였나"""
+        out=q.copy(); near=(q[:,1]>s.bed(q[:,0],q[:,2])-3.2)&(q[:,2]<s.zp+4)&(q[:,2]>s.zf-3)&(np.abs(q[:,0]-s.xc)<s.W+3.2); ix=np.where(near)[0]; x,z,H,n=s.foot(q[ix]); d,fr=s.dist(x,z); ok=(np.abs(H)<2.6)&(d<3.0); ix,x,z,H,n,d,fr=[v[ok] for v in (ix,x,z,H,n,d,fr)]; T=s.top(x,z)[0]
+        if soft and s.flat: h=np.where(d<-.55,np.minimum(H,-.10),np.where(d<1.45,np.minimum(H,(s.th-.13)*(1-fr)-.02*fr),H))
+        elif soft: h=np.where(d<.35,np.minimum(H,-.10),H); h=np.where((fr>.5)&(d>-1.),np.minimum(H,-.02),h)
+        else: h=s.lip(H,d,fr,T)
+        out[ix]=s.pt(x,z)+n*h[:,None]; return out,ix,d,fr
+def make(h): d=fit(h); return {f:Nail(f,d[f]) for f in FN}
+if __name__=='__main__':
+    h=SG('../hand/web'); D=fit(h); import matplotlib; matplotlib.use('Agg'); import matplotlib.pyplot as plt; fg,a=plt.subplots(2,5,figsize=(25,12))
+    for k,f in enumerate(FN):
+        s=Nail(f,D[f]); d=D[f]; E=d['Y']-d['B']; a[0,k].imshow(np.clip(E,-.6,.6),extent=[-10,10,d['Z'].max(),d['Z'].min()],cmap='coolwarm'); a[0,k].plot(s.ol[:,0],s.ol[:,1],'k'); V,F,uv,N=s.plate(); a[0,k].plot(V[:,0],V[:,2],'g.',ms=1); print(f,'보이는 너비',round(2*s.W,1),'길이',round(s.zp-s.zf,1),'판 정점',len(V),'면',len(F)); m=trimesh.Trimesh(V,F,process=False); print('   닫힘 빼고 뒤집힌 면',int(((m.face_normals*N[F].mean(1)).sum(1)<0).sum()))
+        print('   뒤집힌 면의 고리',np.unique((F[(m.face_normals*N[F].mean(1)).sum(1)<0].min(1)-1)//96)); 
+        for pl,org,nr,ij,off in ((1,(s.xc+.013,0,0),(1,0,0),(2,1),0),(1,(0,0,s.zm+.013),(0,0,1),(0,1),-6)):
+            g=trimesh.intersections.mesh_plane(m,nr,org); [a[1,k].plot(e[:,ij[0]]+(s.zm if off else 0),e[:,ij[1]]+off,'r',lw=1) for e in g]
+        mid=np.argmin(abs(d['X'][0]-d['xc'])); a[1,k].plot(d['Z'][:,mid],d['Y'][:,mid],'k'); i=np.argmin(abs(d['Z'][:,0]-s.zm)); a[1,k].plot(d['X'][i]+s.zm,d['Y'][i]-6,'k'); a[1,k].set_ylim(-5,8); a[1,k].set_xlim(s.zf-3,s.zp+4); a[1,k].set_aspect('equal'); a[1,k].grid(alpha=.3)
+    plt.tight_layout(); plt.savefig('/home/claude/work/sg/s2/nailnew.png',dpi=55)

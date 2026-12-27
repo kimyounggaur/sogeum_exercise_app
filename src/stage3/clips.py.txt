@@ -1,0 +1,70 @@
+"""클립: 운지 15가지(멈춘 자세), 지공 여닫기 6개, 향악계와 당악계를 차례로 짚기. 60fps"""
+from parts import *
+from notes import *
+STEP=.9; MOVE=.14; FPS=60
+ease=lambda s:s*s*(3-2*s)
+class Clips:
+    def __init__(c,G,R): c.G,c.R=G,R; c.rc={}; c.meta={}
+    def rot(c,k,i,t):
+        """손가락 하나를 t만큼 들었을 때 그 관절들의 회전"""
+        t=round(float(t),6)
+        if (k,i,t) not in c.rc: s=c.R[k][0]; up=[0,0,0]; up[i]=t; L_=s.local(tuple(up)); c.rc[(k,i,t)]={j:quat(L_[j,:3,:3]) for j,o in s.owner.items() if o==i}
+        return c.rc[(k,i,t)]
+    def add(c,name,T,ev,extras=None):
+        """ev: 지공 번호(1~6) -> [(시각, 든 정도)] 꺾은선. 움직이는 구간은 60fps로 나눈다"""
+        G=c.G; ch,sm=[],[]; times={}
+        def inp(ts):
+            q=tuple(round(float(x),6) for x in ts)
+            if q not in times: times[q]=G.acc(np.array(q)[:,None],'SCALAR',mm=True)
+            return times[q]
+        val={}
+        for n in range(1,7):
+            p=ev.get(n,[(0.,1.)]); ts=[0.]; vs=[p[0][1]]
+            for (a,x),(b,y) in zip(p,p[1:]):
+                if x==y: continue
+                m=max(2,int(round((b-a)*FPS))); [ (ts.append(a+(b-a)*q/m),vs.append(x+(y-x)*ease(q/m))) for q in range(m+1) if a+(b-a)*q/m>ts[-1]+1e-6 or q==0 and a>ts[-1]+1e-6]
+            if ts[-1]<T-1e-6: ts.append(T); vs.append(vs[-1])
+            val[n]=(np.array(ts),np.array(vs))
+        for k in 'LR':
+            if k not in c.R: continue
+            s,info=c.R[k]; allt=np.unique(np.round(np.concatenate([val[n][0] for n in NUM[k]]),6))
+            for i,n in enumerate(NUM[k]):
+                ts,vs=val[n]; Q=[c.rot(k,i,v) for v in vs]
+                for j in Q[0]:
+                    q=np.array([x[j] for x in Q]); 
+                    for a in range(1,len(q)):
+                        if (q[a]*q[a-1]).sum()<0: q[a]*=-1
+                    sm.append(dict(input=inp(ts),output=G.acc(q,'VEC4'),interpolation='LINEAR')); ch.append(dict(sampler=len(sm)-1,target=dict(node=info['joint'][j],path='rotation')))
+            W=[]
+            for t in allt: w=s.weights([float(np.interp(t,*val[n])) for n in NUM[k]]); W.append([w[o] for o in info['order']])
+            sm.append(dict(input=inp(allt),output=G.acc(np.array(W).reshape(-1,1),'SCALAR'),interpolation='LINEAR'))
+            for m in ('skin','nail'):
+                if 'weights' in G.j['meshes'][G.j['nodes'][info['mesh'][m]]['mesh']]: ch.append(dict(sampler=len(sm)-1,target=dict(node=info['mesh'][m],path='weights')))
+        a=dict(name=name,channels=ch,samplers=sm)
+        if extras: a['extras']=extras
+        G.j['animations'].append(a)
+    def fingerings(c):
+        for f in FING: c.add('Fing_'+f,1.,{n+1:[(0.,1.-int(f[n])),(1.,1.-int(f[n]))] for n in range(6)},dict(fingering=f,hyangak=label(f)['향악계'],dangak=label(f)['당악계']))
+    def holes(c):
+        for n in range(1,7):
+            if n not in [q for k in c.R for q in NUM[k]]: continue
+            c.add(f'Hole{n}_OpenClose',1.2,{q:([(0.,0.),(.1,0.),(.1+MOVE,1.),(.7,1.),(.7+MOVE,0.),(1.2,0.)] if q==n else [(0.,0.),(1.2,0.)]) for q in range(1,7)},dict(hole=n,note='나머지 지공은 막은 채다'))
+    def scale(c,name,notes,ko):
+        """한 음에 0.9초. k번째 음의 운지는 k x 0.9초에 끝난다"""
+        seq=[]; 
+        for n in notes:
+            if seq and seq[-1][1]==n['운지'] and notes.index(n)==seq[-1][2]+1 and n['율명'] in ('청고','중청고','중청남'): seq[-1][0].append(n); seq[-1][2]=notes.index(n); continue
+            seq.append([[n],n['운지'],notes.index(n)])
+        ev={q:[(0.,1.-int(seq[0][1][q-1]))] for q in range(1,7)}
+        for i in range(1,len(seq)):
+            for q in range(1,7): a,b=1.-int(seq[i-1][1][q-1]),1.-int(seq[i][1][q-1]); ev[q]+= [(i*STEP-MOVE,a),(i*STEP,b)] if a!=b else []
+        T=len(seq)*STEP; [ev[q].append((T,ev[q][-1][1])) for q in ev]; c.add(name,T,ev,dict(system=ko,step=STEP,steps=[dict(t=round(i*STEP,3),fingering=x[1],notes=[n['번호'] for n in x[0]]) for i,x in enumerate(seq)])); return len(seq)
+def rigdata(R,info_names=None):
+    """앱이 손가락을 하나씩 움직일 때 쓰는 값"""
+    o=dict(note='막음 = closed, 엶 = open. 사이 값은 두 회전을 slerp로 섞는다. release 모양은 든 정도/release_until(최대 1), open 모양은 든 정도, pair 모양은 두 든 정도의 곱',fingers={},pairs=[])
+    c=Clips(None,R)
+    for k in R:
+        s,info=R[k]
+        for i,n in enumerate(NUM[k]): a,b=c.rot(k,i,0.),c.rot(k,i,1.); o['fingers'][str(n)]=dict(hand=k,finger=F3[i],joints={f'{k}_{s.names[j]}':dict(closed=[round(float(x),6) for x in a[j]],open=[round(float(x),6) for x in b[j]]) for j in a},morphs=dict(release=f'release{n}',open=f'open{n}'),release_until=s.TR[i])
+        for a,b in s.pairs: o['pairs'].append(dict(mesh=f'{k}_Skin',morph=f'pair{NUM[k][a]}{NUM[k][b]}',holes=[NUM[k][a],NUM[k][b]]))
+    return o

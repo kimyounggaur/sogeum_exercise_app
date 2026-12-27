@@ -1,0 +1,58 @@
+"""고운 겉면: 성긴 판의 정점을 섞는 행렬 L(Loop 방식). 손톱 둘레만 한 번 더 나누고 덮개살을 조각한다. 자세를 푼 성긴 겉면에 L을 곱하면 고운 겉면이 된다"""
+import sys, os; sys.path[:0]=["/home/claude/work/sg/src","/home/claude/work/sg/s1","/home/claude/work/sg/s2"]; os.chdir("/home/claude/work/sg/src")
+import numpy as np, scipy.sparse as sp, json, copy
+from nails import *
+import state as ST
+def split(F,UV,n,sel=None):
+    """한 번 나누기. sel: 나눌 면. 돌려주는 값: 섞는 행렬, 새 면, 새 펼침(면마다 세 귀)"""
+    m=len(F); sel=np.ones(m,bool) if sel is None else sel; e=np.concatenate([F[:,[1,2]],F[:,[2,0]],F[:,[0,1]]]); u,ei=np.unique(np.sort(e,1),axis=0,return_inverse=True); ei=ei.reshape(3,-1).T; opp=np.concatenate([F[:,0],F[:,1],F[:,2]]); ne=len(u); cnt=np.bincount(ei.T.ravel(),minlength=ne); need=np.zeros(ne,bool); need[ei[sel].ravel()]=True; new=np.full(ne,-1); new[need]=n+np.arange(need.sum()); N=n+need.sum()
+    I,J,V=[],[],[]; k=np.where(need)[0]; inner=cnt[k]==2; I+=[new[k],new[k]]; J+=[u[k,0],u[k,1]]; w=np.where(inner,3/8,1/2); V+=[w,w]; el=ei.T.ravel(); q=need[el]&(cnt[el]==2); I.append(new[el[q]]); J.append(opp[q]); V.append(np.full(q.sum(),1/8))
+    full=np.ones(n,bool); full[F[~sel].ravel()]=False; bd=np.zeros(n,bool); bd[u[cnt==1].ravel()]=True; val=np.bincount(u.ravel(),minlength=n); mv=full&~bd&(val>0); beta=np.where(val>3,3/(8*np.maximum(val,1)),3/16); a,b=np.r_[u[:,0],u[:,1]],np.r_[u[:,1],u[:,0]]; q=mv[a]; I.append(a[q]); J.append(b[q]); V.append(beta[a[q]]); i=np.arange(n); I.append(i); J.append(i); V.append(np.where(mv,1-val*beta,1.)); L=sp.csr_matrix((np.concatenate(V),(np.concatenate(I),np.concatenate(J))),shape=(N,n)); ii=np.r_[np.arange(n),new[k],new[k]]; split.line=sp.csr_matrix((np.r_[np.ones(n),np.full(2*len(k),.5)],(ii,np.r_[np.arange(n),u[k,0],u[k,1]])),shape=(N,n))
+    a,b,c=new[ei[:,0]],new[ei[:,1]],new[ei[:,2]]; A,B,C=F.T; ua,ub,uc=(UV[:,1]+UV[:,2])/2,(UV[:,2]+UV[:,0])/2,(UV[:,0]+UV[:,1])/2; UA,UB,UC=UV[:,0],UV[:,1],UV[:,2]; ns=(a>=0).astype(int)+(b>=0)+(c>=0); OF,OU=[],[]
+    def add(m_,*t):
+        for (x,y,z),(p,q_,r) in t: OF.append(np.c_[x[m_],y[m_],z[m_]]); OU.append(np.stack([p[m_],q_[m_],r[m_]],1))
+    add(ns==0,((A,B,C),(UA,UB,UC))); add(ns==3,((A,c,b),(UA,uc,ub)),((c,B,a),(uc,UB,ua)),((b,a,C),(ub,ua,UC)),((a,b,c),(ua,ub,uc)))
+    for (P,Q,R),(p,q,r),(uP,uQ,uR),(up,uq,ur) in (((A,B,C),(a,b,c),(UA,UB,UC),(ua,ub,uc)),((B,C,A),(b,c,a),(UB,UC,UA),(ub,uc,ua)),((C,A,B),(c,a,b),(UC,UA,UB),(uc,ua,ub))):
+        one=(ns==1)&(p>=0); add(one,((P,Q,p),(uP,uQ,up)),((P,p,R),(uP,up,uR))); two=(ns==2)&(p<0); add(two,((P,r,q),(uP,ur,uq)),((r,Q,q),(ur,uQ,uq)),((Q,R,q),(uQ,uR,uq)))
+    return L,np.concatenate(OF),np.concatenate(OU)
+class Fine:
+    def __init__(s,res='web',levels=1,nail=True,na=128,nr=16,src=None):
+        s.b=ST.Body.__new__(ST.Body); b=s.b; b.h=h=SG('../hand2/'+res); b.S=S=Skin(h); b.D=json.load(open(f'/home/claude/work/sg/s1/{src or "shapes2_"+os.environ.get("SG_KIND","trad")}.json')); b.cache={}; mt=h.meta; s.NL=make(SG('../hand/web')); nt=mt['skinTriangles']; F=S.inv[h.F[:nt]]; uv=(h.UV/65535. if h.UV.max()>1.5 else h.UV)[h.F[:nt]]; L=sp.identity(S.n,format='csr'); Q=L; n=S.n; X0=(h.rest*1000)[S.first]
+        for _ in range(levels): l,F,uv=split(F,uv,n); L=l@L; Q=split.line@Q; n=l.shape[0]
+        s.delta=[]
+        if nail:
+            for k in range(1):
+                X=L@X0; c=X[F].mean(1); sel=np.zeros(len(F),bool)
+                for f,N in s.NL.items():
+                    q=(c-N.o)@N.R; m=np.where((np.abs(q[:,0]-N.xc)<N.W+4)&(q[:,1]>N.bed(q[:,0],q[:,2])-3.5)&(q[:,2]<N.zp+4)&(q[:,2]>N.zf-3))[0]; x,z,H,_=N.foot(q[m]); d,_=N.dist(x,z); sel[m[(d<2.4)&(d>-1.6)&(np.abs(H)<2.4)]]=True
+                l,F,uv=split(F,uv,n,sel); L=l@L; Q=split.line@Q; n=l.shape[0]
+        used=np.zeros(n,bool); used[F.ravel()]=True; re=np.full(n,-1); re[used]=np.arange(used.sum()); s.L=L[used]; s.Q=Q[used]; s.F=re[F]; s.UV=uv; s.n=used.sum(); s.X0=s.round(X0)
+        if nail:            # 덮개살 조각: 옮긴 자리에서 재고 끝마디 뼈의 틀로 적어 둔다
+            for f,N in s.NL.items(): q=(s.X0-N.o)@N.R; p,ix,d,fr=N.sculpt(q); g=(p-q)[ix]; k=np.linalg.norm(g,axis=1)>1e-4; s.delta.append((h.jid[BN[f]],ix[k],g[k]))
+        [np.add.at(s.X0,i,g@h.G0[j][:3,:3].T) for j,i,g in s.delta]; s.pl={f:N.plate(na,nr) for f,N in s.NL.items()}; s.fam=S.fam[np.asarray(s.L.argmax(1)).ravel()]
+        a=(h.G0[h.jid['forearm']]-h.G0[h.jid['wrist']])[:3,3]; a/=np.linalg.norm(a); s.along=(s.X0-h.G0[h.jid['wrist']][:3,3]*1000)@a
+    def round(s,X):
+        """매끈한 자리로 옮기되 노멀 방향으로만. 옆으로 밀리면 피부결이 물결친다"""
+        Y,Z=s.L@X,s.Q@X; F=s.F; f=np.cross(Y[F[:,1]]-Y[F[:,0]],Y[F[:,2]]-Y[F[:,0]]); n=np.zeros_like(Y); [np.add.at(n,F[:,k],f) for k in range(3)]; n/=np.maximum(np.linalg.norm(n,axis=1,keepdims=True),1e-12); return Z+n*((Y-Z)*n).sum(1,keepdims=True)
+    def surf(s,side,up=(0,0,0),var=(),pressed=True):
+        """고운 살 겉면(실제 좌표), 손톱 판 다섯"""
+        b=s.b; h=b.h; U=None
+        if pressed: X,_,U,act,_=b.full(side,up,var,True)
+        else: X=b.raw(side,up,var)
+        Y=s.round(X); q=b.pose(side,up,var); G=h.fk(q,None); M=np.array(b.D[side]['matrix']); f=np.array([-1 if side=='L' else 1,1,1.])
+        for j,i,g in s.delta: np.add.at(Y,i,(g@(M[:3,:3]@G[j][:3,:3]).T)*f)
+        if pressed:
+            d,nr=ST.wall(Y,[ST.HOLE[side][k] for k,t in zip(ST.F3,up) if t<=0]); m=(d<0)&(s.fam!='forearm'); Y[m]-=d[m,None]*nr[m]
+        s.press=s.blanch(U) if pressed else None; N={}
+        for k,(V,F,uv,nn) in s.pl.items(): j=h.jid[BN[k]]; A=M@np.block([[G[j][:3,:3],G[j][:3,3:]*1000],[np.zeros((1,3)),np.ones((1,1))]]); N[k]=((V@A[:3,:3].T+A[:3,3])*f,F[:,::-1] if side=='L' else F,uv,(nn@A[:3,:3].T)*f)
+        return Y,(s.F[:,::-1] if side=='L' else s.F),(s.UV[:,::-1] if side=='L' else s.UV),N
+    def blanch(s,U):
+        """눌린 정도(0~1)와 그 둘레"""
+        A=s.b.S.A; p=np.clip(np.linalg.norm(U,axis=1)/1.1,0,1)**.8
+        for _ in range(5): p=.4*p+.6*(A@p)
+        r=p.copy()
+        for _ in range(26): r=.4*r+.6*(A@r)
+        return np.clip(s.L@p*1.25,0,1),np.clip(s.L@(np.clip(r*2.2,0,1)*(1-np.clip(p*1.5,0,1))),0,1)
+if __name__=='__main__':
+    import time; t=time.time(); f=Fine('web'); print('고운 살 정점',f.n,'면',len(f.F),'손톱 면',sum(len(p[1]) for p in f.pl.values()),round(time.time()-t,1),'s'); E=np.linalg.norm(f.X0[f.F]-f.X0[np.roll(f.F,1,1)],axis=2); print('변 길이 중앙',np.median(E).round(2),'가장 짧은 10%',np.percentile(E,10).round(2)); t=time.time(); Y,F,U,N=f.surf('L'); print('자세 하나',round(time.time()-t,1),'s')
+    e=np.sort(np.concatenate([f.F[:,[0,1]],f.F[:,[1,2]],f.F[:,[2,0]]]),1); _,c=np.unique(e,axis=0,return_counts=True); print('열린 변',(c==1).sum(),'셋 이상 만나는 변',(c>2).sum())

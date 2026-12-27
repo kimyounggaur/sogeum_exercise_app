@@ -1,0 +1,69 @@
+"""살 표면의 자리(mm)에서 바로 계산하는 무늬. 펼친 그림의 자른 선을 넘어도 이어진다."""
+import numpy as np, numba as nb
+
+
+@nb.njit(inline='always')
+def h3(x, y, z, s):
+    n = (x * 374761393 + y * 668265263 + z * 2147483647 + s * 1274126177) & 0xFFFFFFFF
+    n = ((n ^ (n >> 13)) * 1274126177) & 0xFFFFFFFF; n = ((n ^ (n >> 16)) * 2246822519) & 0xFFFFFFFF; return n ^ (n >> 15)
+
+
+@nb.njit(parallel=True, cache=True, fastmath=True)
+def worley(P, mask, size, seed, ax, ay, az):
+    """세포 무늬: (가장 가까운 씨앗까지, 둘째까지의 거리, 세포 번호). 거리의 단위는 size"""
+    H, W, _ = P.shape; F1 = np.zeros((H, W), np.float32); F2 = np.zeros((H, W), np.float32); ID = np.zeros((H, W), np.float32)
+    for i in nb.prange(H):
+        for j in range(W):
+            if not mask[i, j]: continue
+            x, y, z = P[i, j, 0] * ax / size, P[i, j, 1] * ay / size, P[i, j, 2] * az / size; cx, cy, cz = int(np.floor(x)), int(np.floor(y)), int(np.floor(z)); a = 9.0; b = 9.0; w = 0
+            for dx in range(-1, 2):
+                for dy in range(-1, 2):
+                    for dz in range(-1, 2):
+                        k = h3(cx + dx, cy + dy, cz + dz, seed); ex = cx + dx + ((k & 1023) / 1023.0) - x; ey = cy + dy + (((k >> 10) & 1023) / 1023.0) - y; ez = cz + dz + (((k >> 20) & 1023) / 1023.0) - z; d = ex * ex + ey * ey + ez * ez
+                        if d < a: b = a; a = d; w = k
+                        elif d < b: b = d
+            F1[i, j] = np.sqrt(a); F2[i, j] = np.sqrt(b); ID[i, j] = (w & 65535) / 65535.0
+    return F1, F2, ID
+
+
+@nb.njit(parallel=True, cache=True, fastmath=True)
+def value(P, mask, size, seed, octaves):
+    """부드러운 얼룩 무늬 -1~1"""
+    H, W, _ = P.shape; O = np.zeros((H, W), np.float32)
+    for i in nb.prange(H):
+        for j in range(W):
+            if not mask[i, j]: continue
+            s = 0.0; amp = 1.0; tot = 0.0; q = 1.0 / size
+            for o in range(octaves):
+                x, y, z = P[i, j, 0] * q + 17.3 * o, P[i, j, 1] * q - 9.1 * o, P[i, j, 2] * q + 4.7 * o; cx, cy, cz = int(np.floor(x)), int(np.floor(y)), int(np.floor(z)); u, v, w = x - cx, y - cy, z - cz; u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v); w = w * w * (3 - 2 * w); r = 0.0
+                for a in range(2):
+                    for b in range(2):
+                        for c in range(2): r += (h3(cx + a, cy + b, cz + c, seed + o) / 4294967295.0 * 2 - 1) * (u if a else 1 - u) * (v if b else 1 - v) * (w if c else 1 - w)
+                s += r * amp; tot += amp; amp *= 0.5; q *= 2.0
+            O[i, j] = s / tot * 1.6
+    return O
+
+
+def gabor_bank(periods, nth, R):
+    y, x = np.mgrid[-R:R + 1, -R:R + 1].astype(np.float64); K = np.zeros((len(periods), nth, 2 * R + 1, 2 * R + 1), np.float32)
+    for i, T in enumerate(periods):
+        s = 0.42 * T * 1.15; g = np.exp(-(x * x + y * y) / (2 * s * s)); 
+        for k in range(nth):
+            th = np.pi * k / nth; n = -np.sin(th) * x + np.cos(th) * y; w = g * np.cos(2 * np.pi * n / T); w -= g * (w.sum() / g.sum()); K[i, k] = (w / np.abs(w).sum()).astype(np.float32)
+    return K
+
+
+@nb.njit(parallel=True, cache=True, fastmath=True)
+def ridge_step(A, K, ki, kt, mask, gain):
+    """제자리의 방향과 간격에 맞춘 거름을 한 번 건다(SFinGe 방식: 잡음에 되풀이해 걸면 지문 같은 골이 자란다)"""
+    H, W = A.shape; R = K.shape[2] // 2; O = np.zeros_like(A); n = K.shape[2]
+    for i in nb.prange(R, H - R):
+        for j in range(R, W - R):
+            if not mask[i, j]: continue
+            k = K[ki[i, j], kt[i, j]]; s = np.float32(0.0)
+            for a in range(n):
+                t = np.float32(0.0)
+                for b in range(n): t += k[a, b] * A[i - R + a, j - R + b]
+                s += t
+            O[i, j] = np.tanh(s * gain)
+    return O

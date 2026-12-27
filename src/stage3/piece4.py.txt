@@ -1,0 +1,13 @@
+"""조각: 악기만(네 시점, 손 없음)과, 비스듬히 시점의 모두 막은 자세를 악기(손 그늘), 왼손, 오른손으로 나눈 것
+쌓는 차례는 악기 -> 왼손 -> 오른손. 손 조각은 관에 가린 자리를 비웠다"""
+import still4 as S4, still3 as S3, still2 as S2, bpy, os
+from views4 import *
+R='/home/claude/work/sg/s4/piece/'; os.makedirs(R,exist_ok=True); S2.OUT=S3.OUT=R; S2.VIEW.update({KEY[k]:v for k,v in VIEW4.items()}); S3.SIDE*=1.3; S3.FILL*=2.2; S3.ENV*=1.35
+def go(name,v):
+    if not os.path.exists(f'{R}{name}_{v}.png'): S3.shots('t_'+name,v,2048,1280,22); os.replace(f'{R}t_{name}_{v}.png',f'{R}{name}_{v}.png'); print('완성',name,v,flush=True)
+S2.reset(); S2.world(); S4.instrument(); bpy.context.scene.render.use_persistent_data=True
+for v in ('v1','v2','v3','v4'): go('only',v)
+S3.scene3('111','111','skin',fade=(246,262)); bpy.context.scene.render.use_persistent_data=False; O=[o for o in bpy.data.objects if o.type=='MESH']; side=lambda o:'L' if o.name.startswith(('handL','nailL')) else 'R' if o.name.startswith(('handR','nailR')) else 'T'; print({s:[o.name for o in O if side(o)==s] for s in 'LRT'})
+for name,keep in (('tube','T'),('left','L'),('right','R')):
+    for o in O: s=side(o); o.visible_camera=(s==keep) or (s=='T'); o.is_holdout=(s=='T' and keep!='T')
+    go(name,'v1')

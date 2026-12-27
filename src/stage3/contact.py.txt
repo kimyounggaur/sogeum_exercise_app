@@ -1,0 +1,10 @@
+"""두 손이 관에 닿는 자리(x, 각도). 홈과 마디를 손이 닿지 않는 곳에 두려고 본다"""
+import sys,os; sys.path[:0]=['/home/claude/work/sg/src','/home/claude/work/sg/s1','/home/claude/work/sg/s2']; os.environ['SG_HAND']='hand2'
+from refine import *
+import tube as TB, matplotlib; matplotlib.use('Agg'); import matplotlib.pyplot as plt
+f=Fine('web'); fig,a=plt.subplots(figsize=(16,5))
+for s,c in (('L','tab:red'),('R','tab:blue')):
+    Y,F,U,N=f.surf(s); d=TB.dist(Y); m=d<1.; a.scatter(Y[m,0],np.degrees(np.arctan2(Y[m,2],Y[m,1])),s=2,c=c)
+    for k in np.unique(f.fam[m]): q=m&(f.fam==k); print(s,k,'x',Y[q,0].min().round(1),Y[q,0].max().round(1),'각',np.degrees(np.arctan2(Y[q,2],Y[q,1])).min().round(),np.degrees(np.arctan2(Y[q,2],Y[q,1])).max().round())
+for k,(c,dm) in TB.HOLES.items(): a.plot([c],[0],'ko',ms=5)
+a.set_ylim(-180,180); a.set_xlim(-90,370); a.grid(); plt.savefig('/home/claude/work/sg/s3/tmp/contact.png',dpi=70)

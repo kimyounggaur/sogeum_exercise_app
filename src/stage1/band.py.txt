@@ -1,0 +1,16 @@
+import sys; sys.argv=['x','web','-q'] if len(sys.argv)<2 else ['x',sys.argv[1],'-q']+sys.argv[2:]
+from state import *
+from check import lower
+exec(open('/home/claude/work/sg/s1/verify1.py').read().split("def seal(")[1].join(["def seal(",""]).split("pairs=[")[0]) if False else None
+src=sys.argv[3] if len(sys.argv)>3 else None
+b=Body(sys.argv[1],src)
+def seal(X,F,k,n=24):
+    cx,d=TB.HOLES[k]; a=np.linspace(0,2*np.pi,n,endpoint=False); band=np.zeros(n); ok=np.ones(n,bool); g0=None
+    for e in np.arange(0.,3.01,.1):
+        R=d/2+e; x,z=cx+R*np.cos(a),R*np.sin(a); t=TB.top(x,z); g=lower(X,F,x,z,t-6)-t; ok&=g<.05; band[ok]=e
+        if e==0: g0=g
+    return band,g0
+for s in 'LR':
+    Y,X,U,act,i=b.full(s,(0,0,0),(),True); F=b.faces(s)
+    for f,k in HOLE[s].items():
+        band,g=seal(Y,F,k); print(s,f,k,'방향(0=관 끝, 90=연주자 쪽)',{int(a):round(float(v),1) for a,v in zip(np.arange(0,360,15),band)},'가장 좁은',band.min())

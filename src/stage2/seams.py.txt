@@ -1,0 +1,11 @@
+"""이음새와 각을 수치로: 그림의 자른 선 양쪽의 색과 높이 차이, 이웃한 면 사이의 각도, 옛 손과 견줌"""
+from refine import *; import cv2
+h=SG('../hand2/web'); S=Skin(h); nt=h.meta['skinTriangles']; uv=h.UV if h.UV.max()<=1.5 else h.UV/65535.; vs=np.unique(h.F[:nt]); w=S.inv[vs]; o=np.argsort(w,kind='stable'); vs,w=vs[o],w[o]; k=np.where(w[1:]==w[:-1])[0]; a,b=vs[k],vs[k+1]; arm=h.meta['forearmStart']; joint=(a<arm)&(b>=arm); print('자른 선의 정점 짝',len(a),'그 가운데 손과 아래팔을 잇는 곳',joint.sum())
+def look(img,u): p=u*img.shape[0]-.5; return cv2.remap(img,p[:,0].astype(np.float32)[None],p[:,1].astype(np.float32)[None],cv2.INTER_LINEAR,borderMode=cv2.BORDER_REPLICATE)[0]
+for s in 'LR':
+    c=cv2.cvtColor(cv2.imread(f'tex/{s}_color.png' if os.path.exists(f'tex/{s}_color.png') else f'/home/claude/work/sg/s2/tex/{s}_color.png').astype(np.float32)/255,cv2.COLOR_BGR2LAB); H=np.load(f'/home/claude/work/sg/s2/tex/{s}_height.npy').astype(np.float32); d=np.linalg.norm(look(c,uv[a])-look(c,uv[b]),axis=1); e=np.abs(look(H,uv[a])-look(H,uv[b])); print(s,'색 차이(ΔE) 중앙/95%/최대',np.percentile(d,[50,95,100]).round(2),'이음 자리',np.percentile(d[joint],[50,95,100]).round(2),'높이 차이(mm) 중앙/95%/최대',np.percentile(e,[50,95,100]).round(4)); del c,H
+def bend(V,F):
+    n=np.cross(V[F[:,1]]-V[F[:,0]],V[F[:,2]]-V[F[:,0]]); n/=np.maximum(np.linalg.norm(n,axis=1,keepdims=True),1e-12); e=np.sort(np.concatenate([F[:,[0,1]],F[:,[1,2]],F[:,[2,0]]]),1); f=np.tile(np.arange(len(F)),3); o=np.lexsort((e[:,1],e[:,0])); e,f=e[o],f[o]; k=np.where((e[1:]==e[:-1]).all(1))[0]; return np.degrees(np.arccos(np.clip((n[f[k]]*n[f[k+1]]).sum(1),-1,1))),e[k]
+f=Fine('web'); FI=('thumb','index','middle','ring','pinky'); h0=SG('../hand/web'); S0=Skin(h0); nf0=nail_faces(h0)
+for s in 'LR':
+    Y,F,_,_=f.surf(s); t,e=bend(Y,f.F); fg=np.isin(f.fam[e],FI).all(1); lip=np.zeros(f.n,bool); [lip.__setitem__(i,True) for _,i,_ in f.delta]; m=fg&~lip[e].any(1); os.environ['SG_HAND']='hand'; b0=ST.Body('web'); X=b0.full(s); t0,e0=bend(X,S0.inv[h0.F[~nf0]]); m0=np.isin(S0.fam[e0],FI).all(1); print(s,'손가락 이웃 면 각도(도) 중앙/95%/99%: 옛 손',np.percentile(t0[m0],[50,95,99]).round(1),'새 손',np.percentile(t[m],[50,95,99]).round(1))

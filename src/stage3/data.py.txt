@@ -1,0 +1,13 @@
+"""fingerings.json: 음과 운지 자료. GLB 안에 든 것과 같은 표에서 만든다"""
+import sys,json,re; sys.path[:0]=['/home/claude/work/sg/s3','/home/claude/work/sg/src']
+from notes import *
+import importlib.util
+sp=importlib.util.spec_from_file_location('tb','/home/claude/work/sg/src/tube.py'); tb=importlib.util.module_from_spec(sp); sp.loader.exec_module(tb)
+def fname(i,f): L_=label(f); return f'{i+1:02d}_{f}_'+'_'.join(f"{a[:2]} {' '.join(L_[a])}" for a in ('향악계','당악계') if L_[a])
+FN=[('L','왼손','검지'),('L','왼손','중지'),('L','왼손','약지'),('R','오른손','검지'),('R','오른손','중지'),('R','오른손','약지')]
+D=dict(name='소금(전통) 운지 자료',version='2026-12-26',source='국립국악원 『창작을 위한 국악기 이해와 활용 2』 3장 소금(이영섭) 61쪽 표 1(운지), 그림 2(지공 자리)',
+ fields=dict(fingering='여섯 자리 = 1공(취구 쪽)부터 6공까지. 1 막음, 0 엶',system='향악계 또는 당악계',name='율명',hanja='율명의 한자(청성 표시는 cheong에)',cheong='청성의 수. 청황은 1, 중청황은 2. D24는 셋이다',written='운지표에 적힌 음이름(오선보에 적는 음)',sounding='실제로 나는 소리. 적힌 음보다 한 옥타브 높다(같은 책 61쪽)',midi='실제로 나는 소리의 미디 번호(가운데 도 C4 = 60)',blow='평취 또는 역취',clip='GLB 안의 클립 이름',file='운지별 GLB 파일 이름'),
+ holes=[dict(hole=k,node=f'Hole_{k}',hand=FN[k-1][1],finger=FN[k-1][2],from_mouth_mm=round(tb.HOLES[k][0],2),diameter_mm=tb.HOLES[k][1]) for k in range(1,7)],
+ fingerings=[dict(fingering=f,clip='Fing_'+f,file=fname(i,f)+'.glb',hyangak=label(f)['향악계'],dangak=label(f)['당악계']) for i,f in enumerate(FING)],notes=API)
+s=json.dumps(D,ensure_ascii=False,indent=1); s=re.sub(r'\{\n\s+([^{}\[\]]*?)\n\s+\}',lambda m:'{ '+re.sub(r'\n\s+',' ',m.group(1))+' }',s); s=re.sub(r'\[\n\s+([^\[\]{}]*?)\n\s+\]',lambda m:'['+re.sub(r'\n\s+',' ',m.group(1))+']',s); s=re.sub(r'\{\n\s+([^{}]*?)\n\s+\}',lambda m:'{ '+re.sub(r'\n\s+',' ',m.group(1))+' }',s)
+assert json.loads(s)==D; open('/home/claude/work/sg/s3/kit/fingerings.json','w',encoding='utf-8').write(s+'\n'); print(len(s),'글자'); print(s[:3200])

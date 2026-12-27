@@ -1,0 +1,90 @@
+"""화면용 자료(1단계): 두 손의 기준 모양 + 겹쳐 더하는 층(드는 동작, 눌림, 다른 모양). 정수로 줄여 base64 글자로"""
+import itertools, os, sys
+os.environ['SG_HAND']='hand2'; sys.path[:0]=['/home/claude/work/sg/s1','/home/claude/work/sg/s2']
+import base64, struct, gzip
+from state import *
+from embreex import rtcore_scene as rs
+from embreex.mesh_construction import TriangleMesh
+Q=64.; blob=bytearray(); head={}; meta={}
+def put_(name,a,t):
+    a=np.ascontiguousarray(a).astype(t)
+    while len(blob)%4: blob.append(0)
+    head[name]=[t.replace('<',''),len(blob),int(a.size)]; blob.extend(a.tobytes())
+_d=np.random.default_rng(5).normal(size=(72,3)); _d/=np.linalg.norm(_d,axis=1,keepdims=True)
+def ao(P,N,C,far=70.,eps=.25):
+    d=_d[None]+N[:,None]; d/=np.linalg.norm(d,axis=2,keepdims=True); O=np.repeat((P+N*eps)[:,None],len(_d),1).reshape(-1,3); q=C.run(O.astype(np.float32),d.reshape(-1,3).astype(np.float32),output=1); t=np.where(q['primID']>=0,np.clip(q['tfar']/far,0,1),1.); return t.reshape(len(P),-1).mean(1)
+def scene(ms):
+    C=rs.EmbreeScene(); [TriangleMesh(C,v.astype(np.float32),f.astype(np.int32)) for v,f in ms]; return C
+b=Body('light','shapes2_trad'); h=b.h; S=b.S; iv=S.inv; fam=S.fam
+uv=h.UV/65535. if h.UV.max()>1.5 else h.UV; w=h.G0[h.jid['wrist']][:3,3]; fo=h.G0[h.jid['forearm']][:3,3]; along=((h.rest-w)@((fo-w)/np.linalg.norm(fo-w)))*1000
+put_('uv',np.round(uv*65535),'<u2'); put_('index',h.F,'<u2'); put_('along',np.clip(along/2,0,255),'u1')
+import nails as NA; from solve import SG as SG_; NL=NA.make(SG_('../hand/web')); UN=np.load('/home/claude/work/sg/hand2/light/under.npz'); UB=UN['bone'][S.first]; UD=UN['back'][S.first]; UK=np.where(UB>=0)[0]; COVER=np.zeros(S.n,bool)
+for f_,s_ in NL.items():      # 손톱 밑과 바로 곁(0.6mm)의 살
+    q_=((h.rest*1000)[S.first]-s_.o)@s_.R; m_=np.where((np.abs(q_[:,0]-s_.xc)<s_.W+2)&(q_[:,1]>s_.bed(q_[:,0],q_[:,2])-2.5)&(q_[:,2]<s_.zp+2)&(q_[:,2]>s_.zf-2)&(iv[np.arange(h.meta['skinVertices'])].max()>=np.arange(S.n) if False else True))[0]; x_,z_,H_,_=s_.foot(q_[m_]); d_,_=s_.dist(x_,z_); COVER[m_[(d_<.6)&(np.abs(H_)<1.6)]]=True
+COVER[UK]=True
+def restore(X,s,up,var):
+    '''손톱 밑으로 누른 살을 되돌린 겉면(노멀을 재는 데만 쓴다)'''
+    G=h.fk(b.pose(s,up,var),None); M=np.array(b.D[s]['matrix'])[:3,:3]; f=np.array([-1 if s=='L' else 1,1,1.]); Y=X.copy()
+    for j in np.unique(UB[UK]): k=UK[UB[UK]==j]; Y[k]+=(UD[k]@(M@G[j][:3,:3]).T)*f
+    return Y
+def fill(a):
+    '''손톱에 가려진 살의 그늘은 바깥 살에서 이어받는다'''
+    a=a.copy(); un=COVER.copy(); ok=~un; ok[NV]=False; w=ok.astype(float)
+    for _ in range(12): n_=S.A@w; t=np.where(n_>1e-6,(S.A@(a*w))/np.maximum(n_,1e-6),a); m=un&(w==0)&(n_>1e-6); a[m]=t[m]; w[m]=1
+    return a
+nv=h.meta['nailVertices']; n0_=h.n-5*nv; NW=np.zeros(h.n)       # 눌린 손가락의 손톱 끝도 옅어진다
+for k_,f_ in enumerate(NA.FN): V_=(h.rest[n0_+k_*nv:n0_+(k_+1)*nv]*1000-NL[f_].o)@NL[f_].R; t_=np.clip((NL[f_].zf+4.6-V_[:,2])/2.6,0,1); NW[n0_+k_*nv:n0_+(k_+1)*nv]=.75*t_*t_*(3-2*t_)
+NV=np.unique(iv[n0_:])
+na_=28; k_=(np.arange(nv)-1)//na_; i_=(np.arange(nv)-1)%na_; rim_=np.where(k_>=4)[0]; RIM=np.concatenate([iv[n0_+q*nv+rim_] for q in range(5)]); TOPR=np.concatenate([iv[n0_+q*nv+1+3*na_+i_[rim_]] for q in range(5)]); assert (nv-1)%na_==0
+def lean(n):
+    '''손톱 옆면의 노멀을 윗면 쪽으로 눕힌다. 그대로 두면 둘레가 먹줄처럼 검게 보인다'''
+    n=n.copy(); t=.8*n[TOPR]+.3*n[RIM]; n[RIM]=t/np.maximum(np.linalg.norm(t,axis=1,keepdims=True),1e-9); return n
+def blanch(U):
+    A=S.A; p=np.clip(np.linalg.norm(U,axis=1)/1.1,0,1)**.8
+    for _ in range(4): p=.5*p+.5*(A@p)
+    r=p.copy()
+    for _ in range(12): r=.4*r+.6*(A@r)
+    return np.clip(p*1.25,0,1),np.clip(np.clip(r*2.2,0,1)*(1-np.clip(p*1.5,0,1)),0,1)
+for kind in ('trad','pvc'):
+    TB.use(kind); b.D=json.load(open(D+f's1/shapes2_{kind}.json')); z=np.load(D+f'out/tube_{kind}_web.npz'); TV,TF=z['V'],z['F']; H={}
+    for s in 'LR':
+        sg=-1 if s=='L' else 1; F=b.faces(s); hole=list(HOLE[s].values()); raw=lambda up=(0,0,0),var=(): b.raw(s,up,var); full=lambda up=(0,0,0),var=(): b.full(s,up,var)
+        nr=lambda X,up=(0,0,0),var=(): lean(S.normals(restore(X,s,up,var))[0]*sg)
+        X0=raw(); U,_,_=press(S,X0,sg,hole); one={f:np.isin(fam,[f]) for f in F3}; st_=~np.isin(fam,F3); B0=X0+U*st_[:,None]; n0=nr(B0); L_={}
+        for i,f in enumerate(F3):
+            up=[0,0,0]; up[i]=1; d=raw(up)-X0; pk=fam=='pinky'
+            if s=='L' and f=='ring':
+                # 따라오는 새끼손가락은 따로 담는다: 새끼손가락 관절만 움직인 차이
+                q=b.pose(s,(0,0,0)); 
+                for k in ('pinky-finger-phalanx-proximal','pinky-finger-phalanx-intermediate'): q[k]=list(b.D[s]['lift']['ring'][k])
+                fo_=h.run(q,np.array(b.D[s]['matrix']),S.first)[0]*np.array([-1,1,1.])-X0; L_['follow']=fo_; d=d-fo_
+            L_[f'lift{i}']=d; L_[f'press{i}']=U*one[f][:,None]
+        for v in ('pinkyB','thumbB'):
+            if v in b.D[s]: Xv=raw((0,0,0),(v,)); Uv,_,_=press(S,Xv,sg,hole); L_[v]=Xv+Uv*st_[:,None]-B0
+        H[s]=(B0,n0,F,L_)
+    closed=lambda s,var=(): H[s][0]+sum(H[s][3][f'press{i}'] for i in range(3))+sum(H[s][3][v] for v in var if v in H[s][3]); opened=lambda s: H[s][0]+sum(H[s][3][f'lift{i}'] for i in range(3))+H[s][3].get('follow',0)
+    shut=scene([(TV,TF)]+[(closed(s),H[s][2]) for s in 'LR']); openS=scene([(TV,TF)]+[(opened(s),H[s][2]) for s in 'LR']); varS={v:scene([(TV,TF)]+[(closed(s,(v,)),H[s][2]) for s in 'LR']) for v in ('pinkyB','thumbB')}
+    for s in 'LR':
+        B0,n0,F,L_=H[s]; sg=-1 if s=='L' else 1; nr=lambda X,up=(0,0,0),var=(): lean(S.normals(restore(X,s,up,var))[0]*sg); c0=closed(s); a0=fill(ao(c0,nr(c0),shut)); a0[NV]=np.maximum(a0[NV],.80); o1=opened(s); a1=fill(ao(o1,nr(o1,(1,1,1)),openS)); a1[NV]=np.maximum(a1[NV],.80); put_(f'{kind}{s}p',np.round(B0*Q)[iv],'<i2'); put_(f'{kind}{s}n',np.round(n0*127)[iv],'i1'); put_(f'{kind}{s}a',np.round(a0*255)[iv],'u1'); info=[]; Us=press(S,raw(),sg,hole)[0]; bp,br=blanch(Us*(~np.isin(fam,F3))[:,None]); put_(f'{kind}{s}b',np.round(bp*255)[iv],'u1'); put_(f'{kind}{s}r',np.round(br*255)[iv],'u1'); FB={}
+        for f_ in F3: p_,r_=blanch(Us*(fam==f_)[:,None]); q_=p_[iv].copy(); q_[NW>0]=0; e_=np.arange(n0_+NA.FN.index(f_)*nv,n0_+(NA.FN.index(f_)+1)*nv); q_[e_]=NW[e_]; FB[f_]=(q_,np.where(np.arange(h.n)>=n0_,0,r_[iv]))
+        for nm,d in L_.items():
+            m=np.linalg.norm(d,axis=1)>(.02 if not nm.startswith('press') else .012); PO=dict(lift0=((1,0,0),()),lift1=((0,1,0),()),lift2=((0,0,1),()),follow=((0,0,1),()),pinkyB=((0,0,0),('pinkyB',)),thumbB=((0,0,0),('thumbB',))).get(nm,((0,0,0),())); dn=nr(B0+d,*PO)-n0
+            if nm.startswith('lift'): da=(a1-a0)*np.clip(np.linalg.norm(d,axis=1)/6,0,1)
+            elif nm in varS: cv=closed(s,(nm,)); da=fill(ao(cv,nr(cv,(0,0,0),(nm,)),varS[nm])); da[NV]=np.maximum(da[NV],.80); da=da-a0
+            else: da=np.zeros(S.n)
+            if nm.startswith('press'): m|=np.linalg.norm(dn,axis=1)>.05; m&=fam==F3[int(nm[-1])]
+            kk=m[iv]
+            if nm.startswith('press'): fb=FB[F3[int(nm[-1])]]; kk=kk|(fb[0]>.02)|(fb[1]>.02)
+            k=np.where(kk)[0]; info.append((nm,len(k))); r=iv[k]; put_(f'{kind}{s}{nm}i',k,'<u2'); put_(f'{kind}{s}{nm}p',np.round(d[r]*Q),'<i2'); put_(f'{kind}{s}{nm}n',np.clip(np.round(dn[r]*63),-127,127),'i1'); put_(f'{kind}{s}{nm}a',np.clip(np.round(da[r]*127),-127,127),'i1')
+            if nm.startswith('press'): put_(f'{kind}{s}{nm}b',np.round(fb[0][k]*255),'u1'); put_(f'{kind}{s}{nm}r',np.round(fb[1][k]*255),'u1')
+        # 층을 더해 만든 모양과 따로 푼 모양의 차이
+        worst=0
+        for p in itertools.product((0,1),repeat=3):
+            Y=B0+sum(L_[f'lift{i}']*p[i]+L_[f'press{i}']*(1-p[i]) for i in range(3))+(L_['follow']*p[2] if 'follow' in L_ else 0); worst=max(worst,float(np.linalg.norm(Y-b.full(s,p),axis=1).max()))
+        print(kind,s,info,'층 합과 따로 푼 모양의 최대 차이',round(worst,2),'mm')
+    C=TV[TF]; fn=np.cross(C[:,1]-C[:,0],C[:,2]-C[:,0]); fn/=np.linalg.norm(fn,axis=1,keepdims=True)+1e-12; o=z['outer']; vn=np.zeros_like(TV)
+    for k in range(3): np.add.at(vn,TF[o][:,k],fn[o])
+    vn/=np.linalg.norm(vn,axis=1,keepdims=True)+1e-12; used=np.unique(TF[o]); mp=np.full(len(TV),-1); mp[used]=np.arange(len(used)); OV,ON,OF=TV[used],vn[used],mp[TF[o]]; a0=ao(OV,ON,shut); a1=ao(OV,ON,openS); hx=np.array([TB.HOLES[k][0] for k in range(1,7)]); near=np.abs(OV[:,0][:,None]-hx).argmin(1); IV=TV[TF[~o]].reshape(-1,3); IN=np.repeat(fn[~o],3,0)
+    put_(f'{kind}Tp',np.round(OV*Q),'<i2'); put_(f'{kind}Tn',np.round(ON*127),'i1'); put_(f'{kind}Ti',OF,'<u2'); put_(f'{kind}Ta',np.round(a0*255),'u1'); put_(f'{kind}Tb',np.round(a1*255),'u1'); put_(f'{kind}Tk',near,'u1'); put_(f'{kind}Ip',np.round(IV*Q),'<i2'); put_(f'{kind}In',np.round(IN*127),'i1')
+    meta[kind]=dict(holes=[list(map(float,TB.HOLES[k])) for k in range(1,9)],left=float(TB.LEFT_END),right=float(TB.RIGHT_END),top=[round(float(TB.radius(TB.HOLES[k][0])),2) for k in range(1,9)],lift=LIFT)
+J_=json.dumps(dict(q=Q,arrays=head,kinds=meta)).encode(); J_+=b' '*((4-len(J_)%4)%4); raw_=struct.pack('<I',len(J_))+J_+bytes(blob); open(D+'site2/hands.txt','w').write(base64.b64encode(raw_).decode()); print('자료',len(raw_)//1024,'KB, 글자',len(raw_)*4//3,'B, 압축하면',len(gzip.compress(raw_))//1024,'KB')

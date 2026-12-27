@@ -1,0 +1,8 @@
+import v from 'gltf-validator'; import fs from 'node:fs';
+const S = ['오류', '경고', '정보', '힌트'];
+for (const f of process.argv.slice(2)) {
+  const r = await v.validateBytes(new Uint8Array(fs.readFileSync(f)), { maxIssues: 2000 }), c = {};
+  for (const m of r.issues.messages) { const k = `${m.code} (${S[m.severity]})`; c[k] = c[k] || [0, m.pointer, m.message]; c[k][0]++; }
+  console.log(f.split('/').pop(), (fs.statSync(f).size / 1e6).toFixed(2) + 'MB', '| 오류', r.issues.numErrors, '경고', r.issues.numWarnings, '정보', r.issues.numInfos, '힌트', r.issues.numHints, '| 삼각형', r.info.totalTriangleCount, '정점', r.info.totalVertexCount, '그리기', r.info.drawCallCount, '클립', r.info.animationCount);
+  for (const [k, x] of Object.entries(c)) console.log('   ', k, x[0], '예:', x[1], x[2].slice(0, 160));
+}

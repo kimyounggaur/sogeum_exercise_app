@@ -1,0 +1,8 @@
+"""투명 PNG를 무대색 바탕에 얹어 화면용 JPG로"""
+import sys, numpy as np
+from PIL import Image
+def bg(w,h,cx=.52,cy=.34):
+    y,x=np.mgrid[0:h,0:w]; d=np.hypot((x/w-cx)/.9,(y/h-cy)/1.0); a,b,c=[np.array(v,float) for v in ((63,112,98),(35,73,63),(23,53,45))]; t=np.clip(d/.48,0,1)[...,None]; u=np.clip((d-.48)/.52,0,1)[...,None]; return np.where(d[...,None]<.48,a+(b-a)*t,b+(c-b)*u)
+def go(src,dst,gain=1.,gamma=1.,sat=1.,q=88):
+    im=np.asarray(Image.open(src).convert('RGBA')).astype(float); h,w=im.shape[:2]; a=im[...,3:]/255; c=im[...,:3]/255; c=np.clip(c*gain,0,1)**gamma; g=c.mean(2,keepdims=True); c=np.clip(g+(c-g)*sat,0,1); o=c*255*a+bg(w,h)*(1-a); Image.fromarray(np.clip(o+np.random.default_rng(1).normal(0,.6,o.shape),0,255).astype(np.uint8)).save(dst,quality=q); print(dst,(w,h))
+if __name__=='__main__': go(sys.argv[1],sys.argv[2],*map(float,sys.argv[3:6]))

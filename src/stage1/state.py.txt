@@ -1,0 +1,37 @@
+"""상태(손가락마다 든 정도, 다른 모양) -> 눌림까지 넣은 손 겉면. 해상도를 고를 수 있다"""
+import sys, os; sys.path[:0]=["/home/claude/work/sg/src","/home/claude/work/sg/s1"]; os.chdir("/home/claude/work/sg/src")
+from solve import *
+from press import Skin, press, wall
+D='/home/claude/work/sg/'; F3=('index','middle','ring'); HOLE={'L':dict(index=1,middle=2,ring=3),'R':dict(index=4,middle=5,ring=6)}; LIFT=13.
+class Body:
+    def __init__(b,res='light',src=None): b.h=SG('../'+os.environ.get('SG_HAND','hand')+'/'+res); b.S=Skin(b.h); b.D=json.load(open(D+f's1/{src or "shapes2_"+os.environ.get("SG_KIND","trad")}.json')); b.cache={}
+    def pose(b,s,up=(0,0,0),var=()):
+        o=b.D[s]; q=copy.deepcopy(o['base'])
+        for v in var:
+            for k,x in o[v].items(): q[k]=list(x)
+        ref={k:list(x) for k,x in q.items()}
+        for f,t in zip(F3,up):
+            if t:
+                for k,x in o['lift'][f].items():
+                    base=o['base'][k]; 
+                    if 'pinkyB' in var and 'pinky' in k: continue
+                    q[k]=[ref[k][i]+t*(x[i]-base[i]) for i in range(3)]
+        return q
+    def raw(b,s,up=(0,0,0),var=(),welded=True):
+        X,_=b.h.run(b.pose(s,up,var),np.array(b.D[s]['matrix']),b.S.first if welded else np.arange(b.h.n)); return X*np.array([-1 if s=='L' else 1,1,1.])
+    def full(b,s,up=(0,0,0),var=(),with_info=False):
+        X=b.raw(s,up,var); holes=[HOLE[s][f] for f,t in zip(F3,up) if t<=0]; U,a,i=press(b.S,X,-1 if s=='L' else 1,holes); Y=X+U; return (Y,X,U,a,i) if with_info else Y
+    def faces(b,s): return b.S.F[:,::-1] if s=='L' else b.S.F
+def draw(items,views,name,cols=2):
+    """items: [(L상태,R상태)], views: quick 시점"""
+    import quick as Q; from PIL import Image, ImageDraw
+    B=items[0][2]; T=[]
+    for (l,r,b,lab),v in zip(items,views):
+        M=[(*Q.tube_mesh(),(205,170,110)),(b.full('L',*l),b.faces('L'),(224,180,152)),(b.full('R',*r),b.faces('R'),(232,188,160))]; im=Q.shoot(M,v); ImageDraw.Draw(im).text((8,8),lab,fill=(0,0,0)); T.append(im)
+    w=max(i.width for i in T); hh=max(i.height for i in T); rows=-(-len(T)//cols); o=Image.new('RGB',(w*cols,hh*rows),'white')
+    for k,i in enumerate(T): o.paste(i,(w*(k%cols),hh*(k//cols)))
+    o.save(name); print(name,o.size)
+if __name__=='__main__':
+    import quick as Q; b=Body('light'); z=((0,0,0),()); c=Q.cam
+    a30=c((204+520*np.sin(.52)*np.cos(.56),-22+520*np.sin(.56),6+520*np.cos(.52)*np.cos(.56)),(204,-22,6),fov=26,size=(840,560)); fr=c((190,40,-620),(196,-34,0),fov=26,size=(840,560)); lt=c((90,170,430),(150,-10,-6),fov=22,size=(840,560)); un=c((60,-230,330),(140,-14,0),fov=24,size=(840,560))
+    draw([(z,z,b,'base'),(z,z,b,'front base'),(((0,0,0),('pinkyB',)),((0,0,0),('pinkyB',)),b,'pinky B (L raised, R under)'),(((0,0,0),('pinkyB',)),((0,0,0),('pinkyB',)),b,'front pinky B'),(((0,0,0),('thumbB',)),z,b,'thumb B from below'),(z,z,b,'thumb A from below'),(((1,1,1),()),((1,1,1),()),b,'all open'),(((0,1,1),()),((1,1,1),()),b,'100000')],[a30,fr,a30,fr,un,un,a30,a30],D+'s1/st.png')

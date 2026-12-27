@@ -1,0 +1,16 @@
+"""국악원 사진의 카메라로 우리 자세를 그려 사진 옆에 놓는다"""
+from fitphoto import *
+import quick as Q
+def pcam(k,size,roll=0.):
+    c=CS[k]; W,H=CM.SIZE[k]; f=c.R[2]; return c,(c.eye,f,c.R[0],-c.R[1],(W/2)/c.f,(W,H))
+def shot(k,poses,scale=2,crop=None,name=None,photo=True):
+    c,view=pcam(k,None); e,f,r,u,t,(W,H)=view; TB.use('trad'); M=[(*Q.tube_mesh(),(205,170,110))]+Q.hands(h,poses); view=(e,f,r,u,t,(W*scale,H*scale)); im=Q.shoot(M,view)
+    ph=Image.open(IMG[k]).convert('RGB').resize((W*scale,H*scale),Image.LANCZOS)
+    if crop: b=[x*scale for x in crop]; im=im.crop(b); ph=ph.crop(b)
+    o=Image.new('RGB',(im.width*2,im.height),'white'); o.paste(ph,(0,0)); o.paste(im,(im.width,0)); o.save(name); return o
+if __name__=='__main__':
+    B=json.load(open(D+'s1/'+sys.argv[1])); tag=sys.argv[2]; P={s:(B[s]['pose'],B[s]['matrix']) for s in 'LR'}
+    a=shot('6',{'L':P['L']},3,(330,130,600,400),D+f's1/v6_{tag}.png'); b=shot('7',{'R':P['R']},2,(230,110,640,555),D+f's1/v7_{tag}.png'); c=shot('3',P,3,(80,390,640,740),D+f's1/v3_{tag}.png')
+    H=760; I=[i.resize((round(i.width*H/i.height),H),Image.LANCZOS) for i in (a,b)]; o=Image.new('RGB',(sum(i.width for i in I),H),'white'); x=0
+    for i in I: o.paste(i,(x,0)); x+=i.width
+    o.save(D+f's1/v67_{tag}.png'); print(o.size)

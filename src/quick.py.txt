@@ -1,0 +1,35 @@
+"""빠른 확인 그림: 광선으로 음영만"""
+import numpy as np, json, sys, trimesh
+from PIL import Image, ImageDraw
+from embreex import rtcore_scene as rs
+from embreex.mesh_construction import TriangleMesh
+import tube as TB
+from solve import SG
+def tube_mesh(n=72,step=1.):
+    x=np.arange(TB.LEFT_END,TB.RIGHT_END,step); x=np.r_[x,TB.RIGHT_END]; r=TB.radius(x); a=np.linspace(0,2*np.pi,n,endpoint=False); V=np.stack([np.repeat(x,n),np.outer(r,np.cos(a)).ravel(),np.outer(r,np.sin(a)).ravel()],1); i=np.arange(len(x)-1)[:,None]*n; j=np.arange(n)[None]; k=(j+1)%n; A=(i+j).ravel(); B=(i+k).ravel(); C=(i+n+j).ravel(); D=(i+n+k).ravel(); return V,np.r_[np.c_[A,C,B],np.c_[B,C,D]]
+def cam(eye,at,up=(0,1,0),fov=24,size=(900,560)):
+    eye,at=np.array(eye,float),np.array(at,float); f=at-eye; f/=np.linalg.norm(f); r=np.cross(f,up); r/=np.linalg.norm(r); u=np.cross(r,f); return eye,f,r,u,np.tan(np.radians(fov)/2),size
+VIEWS={'player':cam((215,330,330),(205,-5,10)),'photo6':cam((130,210,430),(150,-6,-10),fov=22),'photo7':cam((235,330,300),(240,0,20),fov=19),'front':cam((190,60,-620),(190,-30,0),fov=26),'top':cam((200,600,1),(200,0,0),up=(0,0,-1),fov=24),'below':cam((200,-420,-330),(200,0,0),fov=24),'left':cam((-160,120,260),(140,0,0),fov=22)}
+def shoot(meshes,view,extra=None):
+    eye,f,r,u,t,(W,H)=VIEWS[view] if isinstance(view,str) else view; V=np.concatenate([m[0] for m in meshes]); off=np.cumsum([0]+[len(m[0]) for m in meshes]); F=np.concatenate([m[1]+o for m,o in zip(meshes,off)]); part=np.concatenate([np.full(len(m[1]),i) for i,m in enumerate(meshes)]); S=rs.EmbreeScene(); TriangleMesh(S,V.astype(np.float32),F.astype(np.int32))
+    x,y=np.meshgrid((np.arange(W)+.5)/W*2-1,1-(np.arange(H)+.5)/H*2); D=(f+x[...,None]*t*r+y[...,None]*t*H/W*u).reshape(-1,3); D/=np.linalg.norm(D,axis=1,keepdims=True); O=np.repeat(eye[None],len(D),0); q=S.run(O.astype(np.float32),D.astype(np.float32),output=1); hit=q['primID']>=0; pid=q['primID']; dist=q['tfar']
+    vn=np.zeros_like(V); fn=np.cross(V[F[:,1]]-V[F[:,0]],V[F[:,2]]-V[F[:,0]]); [np.add.at(vn,F[:,k],fn) for k in range(3)]; vn/=np.linalg.norm(vn,axis=1,keepdims=True)+1e-12
+    b1,b2=q['u'][hit],q['v'][hit]; tri=F[pid[hit]]; n=vn[tri[:,0]]*(1-b1-b2)[:,None]+vn[tri[:,1]]*b1[:,None]+vn[tri[:,2]]*b2[:,None]; n/=np.linalg.norm(n,axis=1,keepdims=True); d=D[hit]; n=np.where((n*d).sum(1,keepdims=True)>0,-n,n); P=O[hit]+d*dist[hit][:,None]
+    L=(f*-.6+u*.7-r*.35); L/=np.linalg.norm(L); lam=np.clip(n@L,0,1); sh=S.run((P+n*.3).astype(np.float32),np.repeat(L[None],len(P),0).astype(np.float32),output=1)['primID']<0; amb=.42+.2*n@u; c=np.array([m[2] for m in meshes])[part[pid[hit]]].astype(float)
+    pt=part[pid[hit]]==0; hx=np.zeros(len(P),bool)
+    for k,(cx,dm) in TB.HOLES.items(): hx|=pt&(np.hypot(P[:,0]-cx,P[:,2])<dm/2)&(P[:,1]>0)
+    hx|=pt&(np.hypot(P[:,0]/8.6,P[:,2]/6.2)<1)&(P[:,1]>0); c[hx]=(40,30,25)
+    img=np.full((W*H,3),250.); img[hit]=np.clip(c*(amb+.62*lam*np.where(sh,1,.35))[:,None],0,255); return Image.fromarray(img.reshape(H,W,3).astype(np.uint8))
+def hands(h,poses):
+    o=[]
+    for s,(q,G) in poses.items():
+        X,_=h.run(q,np.array(G),np.arange(h.n)); F=h.F
+        if s=='L': X=X*[-1,1,1]; F=F[:,::-1]
+        o.append((X,F,(232,188,160) if s=='R' else (214,172,146)))
+    return o
+if __name__=='__main__':
+    TB.use('pvc' if 'pvc' in sys.argv[1] else 'trad'); h=SG(); P={s:(lambda d:(d['pose'],d['matrix']))(json.load(open(f'../out/{sys.argv[1]}_{s}.json'))) for s in 'RL'}; M=[(*tube_mesh(),(205,170,110))]+hands(h,P); vs=sys.argv[2].split(','); I=[shoot(M,v) for v in vs]; W=max(i.width for i in I); n=2; sheet=Image.new('RGB',(W*n,sum(I[k].height for k in range(0,len(I),n))),'white'); y=0
+    for k in range(0,len(I),n):
+        for j,i in enumerate(I[k:k+n]): sheet.paste(i,(W*j,y)); ImageDraw.Draw(sheet).text((W*j+10,y+8),vs[k+j],fill=(0,0,0))
+        y+=I[k].height
+    sheet.save(f'../out/{sys.argv[1]}.png')

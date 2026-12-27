@@ -1,0 +1,86 @@
+"""GLB를 직접 쓴다(glTF 2.0). 길이 m"""
+import json, struct, numpy as np
+CT={'i1':5120,'u1':5121,'i2':5122,'u2':5123,'u4':5125,'f4':5126}; N={'SCALAR':1,'VEC2':2,'VEC3':3,'VEC4':4,'MAT4':16}
+class GLB:
+    def __init__(s,title,license_):
+        s.b=bytearray(); s.ext=set(); s.req=set(); s.j=dict(asset=dict(version='2.0',generator='sogeum stage3 (python)',copyright=license_),scene=0,scenes=[dict(name=title,nodes=[])],nodes=[],meshes=[],materials=[],textures=[],images=[],samplers=[dict(magFilter=9729,minFilter=9987,wrapS=10497,wrapT=10497),dict(magFilter=9729,minFilter=9987,wrapS=33071,wrapT=33071)],accessors=[],bufferViews=[],skins=[],animations=[]); s.imgs={}
+    def view(s,data,target=None):
+        while len(s.b)%4: s.b.append(0)
+        v=dict(buffer=0,byteOffset=len(s.b),byteLength=len(data)); s.b.extend(data)
+        if target: v['target']=target
+        s.j['bufferViews'].append(v); return len(s.j['bufferViews'])-1
+    def acc(s,a,typ,t='f4',norm=False,target=None,mm=False,name=None):
+        a=np.ascontiguousarray(np.asarray(a)).astype('<'+t if t[1]!='1' else t); a=a.reshape(-1,N[typ]); d=dict(componentType=CT[t],count=len(a),type=typ); pad=(-a.shape[1]*a.itemsize)%4
+        if typ!='SCALAR' and pad and target==34962: b=np.zeros((len(a),a.shape[1]+pad//a.itemsize),a.dtype); b[:,:a.shape[1]]=a; d['bufferView']=s.view(b.tobytes(),target); s.j['bufferViews'][-1]['byteStride']=b.shape[1]*a.itemsize
+        else: d['bufferView']=s.view(a.tobytes(),target)
+        if norm: d['normalized']=True
+        if mm: d['min']=[float(x) for x in a.min(0)]; d['max']=[float(x) for x in a.max(0)]
+        if name: d['name']=name
+        s.j['accessors'].append(d); return len(s.j['accessors'])-1
+    def zeros(s,n,typ='VEC3',mm=False,t='f4'):
+        d=dict(componentType=CT[t],**({'normalized':True} if t=='i1' else {}),count=int(n),type=typ)
+        if mm: d['min']=[0.]*N[typ]; d['max']=[0.]*N[typ]
+        s.j['accessors'].append(d); return len(s.j['accessors'])-1
+    def sparse(s,n,idx,val,typ='VEC3',mm=False,name=None,t='f4'):
+        """바뀌는 정점만 담는다"""
+        if len(idx)==0: return s.zeros(n,typ,mm,t)
+        vt=t; o=np.argsort(idx); idx=np.asarray(idx)[o]; val=np.asarray(val,np.float32).reshape(len(idx),-1)[o]; val=np.clip(np.round(val*127),-127,127) if vt=='i1' else val; t='u2' if n<=65535 else 'u4'; d=dict(componentType=CT[vt],**({'normalized':True} if vt=='i1' else {}),count=int(n),type=typ,sparse=dict(count=len(idx),indices=dict(bufferView=s.view(idx.astype('<'+t).tobytes()),componentType=CT[t]),values=dict(bufferView=s.view(val.astype('<f4' if vt=='f4' else vt).tobytes()))))
+        if mm: lo,hi=val.min(0),val.max(0); d['min']=[float(min(0,x)) if len(idx)<n else float(x) for x in lo]; d['max']=[float(max(0,x)) if len(idx)<n else float(x) for x in hi]
+        if name: d['name']=name
+        s.j['accessors'].append(d); return len(s.j['accessors'])-1
+    def image(s,path,name=None,clamp=0):
+        if path in s.imgs: return s.imgs[path]
+        d=open(path,'rb').read(); m={'png':'image/png','jpg':'image/jpeg','webp':'image/webp'}[path.rsplit('.',1)[1]]; s.j['images'].append(dict(name=name or path.rsplit('/',1)[1].rsplit('.',1)[0],mimeType=m,bufferView=s.view(d))); i=len(s.j['images'])-1
+        if m=='image/webp': s.ext.add('EXT_texture_webp'); s.req.add('EXT_texture_webp'); s.j['textures'].append(dict(sampler=clamp,extensions=dict(EXT_texture_webp=dict(source=i))))
+        else: s.j['textures'].append(dict(sampler=clamp,source=i))
+        s.imgs[path]=len(s.j['textures'])-1; return s.imgs[path]
+    def material(s,name,color,normal,orm,rough=1.,occ=True,coat=None,spec=None,alpha=None,factor=None,nscale=None,uv=0,double=False,clamp=0):
+        T=lambda i:dict(index=i,**({'texCoord':uv} if uv else {})); p=dict(metallicFactor=0.,roughnessFactor=rough)
+        if color is not None: p['baseColorTexture']=T(s.image(color,clamp=clamp))
+        if factor: p['baseColorFactor']=list(factor)
+        if orm is not None: p['metallicRoughnessTexture']=T(s.image(orm,clamp=clamp))
+        m=dict(name=name,pbrMetallicRoughness=p)
+        if normal is not None: m['normalTexture']=T(s.image(normal,clamp=clamp)); (nscale is not None) and m['normalTexture'].update(scale=nscale)
+        if occ and orm is not None: m['occlusionTexture']=T(s.image(orm,clamp=clamp))
+        e={}
+        if coat: e['KHR_materials_clearcoat']=dict(clearcoatFactor=coat[0],clearcoatRoughnessFactor=coat[1]); s.ext.add('KHR_materials_clearcoat')
+        if spec is not None: e['KHR_materials_specular']=dict(specularFactor=spec); s.ext.add('KHR_materials_specular')
+        if e: m['extensions']=e
+        if alpha: m['alphaMode']=alpha
+        if double: m['doubleSided']=True
+        s.j['materials'].append(m); return len(s.j['materials'])-1
+    def prim(s,V,N_,UV,F,mat,J=None,W=None,targets=None,extra=None,quant=False):
+        n=len(V); at=dict(POSITION=s.acc(V,'VEC3',target=34962,mm=True),NORMAL=s.acc(N_,'VEC3',target=34962)); 
+        if UV is not None: at['TEXCOORD_0']=s.acc(UV,'VEC2',target=34962)
+        if J is not None: at['JOINTS_0']=s.acc(J,'VEC4','u1',target=34962); at['WEIGHTS_0']=s.acc(W,'VEC4','f4',target=34962)
+        for k,(a,typ,t,nm) in (extra or {}).items(): at[k]=s.acc(a,typ,t,nm,target=34962)
+        p=dict(attributes=at,indices=s.acc(np.asarray(F).ravel(),'SCALAR','u2' if n<=65535 else 'u4',target=34963),material=mat,mode=4)
+        if targets: p['targets']=targets
+        return p
+    def mesh(s,name,prims,tnames=None):
+        m=dict(name=name,primitives=prims)
+        if tnames: m['weights']=[0.]*len(tnames); m['extras']=dict(targetNames=list(tnames))
+        s.j['meshes'].append(m); return len(s.j['meshes'])-1
+    def node(s,name,parent=None,**k):
+        s.j['nodes'].append(dict(name=name,**k)); i=len(s.j['nodes'])-1
+        if parent is None: s.j['scenes'][0]['nodes'].append(i)
+        else: s.j['nodes'][parent].setdefault('children',[]).append(i)
+        return i
+    def save(s,path):
+        for k in [k for k,v in s.j.items() if isinstance(v,list) and not v]: del s.j[k]
+        if s.ext: s.j['extensionsUsed']=sorted(s.ext)
+        if s.req: s.j['extensionsRequired']=sorted(s.req)
+        while len(s.b)%4: s.b.append(0)
+        s.j['buffers']=[dict(byteLength=len(s.b))]; J=json.dumps(s.j,ensure_ascii=False,separators=(',',':')).encode(); J+=b' '*((-len(J))%4); tot=12+8+len(J)+8+len(s.b)
+        with open(path,'wb') as f: f.write(struct.pack('<III',0x46546C67,2,tot)+struct.pack('<II',len(J),0x4E4F534A)+J+struct.pack('<II',len(s.b),0x004E4942)); f.write(s.b)
+        return tot
+def read(path):
+    """GLB -> (json, 이진)"""
+    d=open(path,'rb').read(); n=struct.unpack('<I',d[12:16])[0]; j=json.loads(d[20:20+n]); o=20+n; m=struct.unpack('<I',d[o:o+4])[0]; return j,d[o+8:o+8+m]
+def array(j,b,i):
+    a=j['accessors'][i]; dt={5120:'i1',5121:'u1',5122:'<i2',5123:'<u2',5125:'<u4',5126:'<f4'}[a['componentType']]; c=N[a['type']]; n=a['count']; o=np.zeros((n,c),np.float64)
+    if 'bufferView' in a:
+        v=j['bufferViews'][a['bufferView']]; s0=v.get('byteOffset',0)+a.get('byteOffset',0); st=v.get('byteStride',c*np.dtype(dt).itemsize); r=np.ndarray((n,c),dt,b,s0,(st,np.dtype(dt).itemsize)); o=r.astype(np.float64)
+    if 'sparse' in a: q=a['sparse']; iv=j['bufferViews'][q['indices']['bufferView']]; ix=np.frombuffer(b,{5121:'u1',5123:'<u2',5125:'<u4'}[q['indices']['componentType']],q['count'],iv.get('byteOffset',0)+q['indices'].get('byteOffset',0)); vv=j['bufferViews'][q['values']['bufferView']]; o[ix]=np.frombuffer(b,dt,q['count']*c,vv.get('byteOffset',0)+q['values'].get('byteOffset',0)).reshape(-1,c)
+    if a.get('normalized'): o=np.maximum(o/{5120:127.,5121:255.,5122:32767.,5123:65535.}[a['componentType']],-1)
+    return o

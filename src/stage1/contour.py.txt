@@ -1,0 +1,35 @@
+"""사진에서 손 외곽선만 뽑는다(배경 흰색, 소매 검정, 관은 제외)"""
+import numpy as np
+from PIL import Image, ImageDraw
+from scipy import ndimage as nd
+from skimage import measure
+D='/home/claude/work/sg/'
+IMG={'6':D+'fig/p7-002.png','7':D+'fig/p7-003.png','3':D+'fig/p7-001.png'}
+# 외곽선으로 쓸 구간(다각형 안의 경계만). 관과 닿는 자리는 뺀다
+ROI={('6','L'):[[(366,150),(562,150),(562,210),(516,214),(500,190),(366,209)],[(494,274),(510,274),(496,330),(470,330)],[(362,262),(380,262),(384,292),(362,292)]],
+('7','R'):[[(240,240),(322,238),(300,300),(284,420),(290,543),(240,543)],[(360,122),(414,122),(418,166),(405,168),(404,140),(384,140),(362,154)],[(430,124),(500,124),(500,176),(486,176),(480,142),(440,150),(428,164)],[(520,150),(570,160),(570,196),(558,194),(556,172),(524,176)],[(412,256),(470,262),(520,275),(560,280),(500,372),(478,366),(430,334),(410,330)],[(600,282),(596,300),(540,400),(522,440),(518,548),(490,548),(500,430),(560,320),(590,288)]],
+('3','L'):[[(346,455),(380,440),(420,408),(505,415),(514,456),(500,456),(490,440),(446,430),(400,452),(356,468)],[(386,504),(424,510),(430,590),(452,634),(420,634),(396,560)],[(512,506),(540,506),(540,600),(512,598)]],
+('3','R'):[[(216,455),(252,455),(252,478),(216,478)],[(262,448),(296,448),(296,474),(262,474)],[(304,438),(338,438),(338,473),(304,473)],[(186,528),(216,532),(214,560),(240,655),(224,662),(190,560)],[(334,520),(362,512),(362,526),(352,560),(364,600),(340,682),(320,682),(344,600),(336,545)]]}
+def handmask(k):
+    a=np.asarray(Image.open(IMG[k]).convert('L')).astype(float); a=nd.gaussian_filter(a,.6); lo=dict(zip('673',(70,60,72)))[k]
+    return a,(a>lo)&(a<248)
+def contour(k,s,step=5.):
+    a,m=handmask(k); W,H=a.shape[1],a.shape[0]; out=[]
+    for c in measure.find_contours(m.astype(float),.5):
+        if len(c)<60: continue
+        p=c[:,::-1]; p=np.c_[nd.gaussian_filter1d(p[:,0],2.),nd.gaussian_filter1d(p[:,1],2.)]; t=np.gradient(p,axis=0); t/=np.linalg.norm(t,axis=1,keepdims=True)+1e-9; n=np.c_[t[:,1],-t[:,0]]
+        # 바깥쪽 법선: 마스크 밖을 향하게
+        q=(p+3*n).round().astype(int); q[:,0]=q[:,0].clip(0,W-1); q[:,1]=q[:,1].clip(0,H-1); ins=m[q[:,1],q[:,0]]; r=(p-3*n).round().astype(int); r[:,0]=r[:,0].clip(0,W-1); r[:,1]=r[:,1].clip(0,H-1); ins2=m[r[:,1],r[:,0]]
+        if ins.mean()>ins2.mean(): n=-n
+        d=np.r_[0,np.cumsum(np.linalg.norm(np.diff(p,axis=0),axis=1))]; pick=np.searchsorted(d,np.arange(0,d[-1],step)); pick=pick[pick<len(p)]; out.append(np.c_[p[pick],n[pick]])
+    P=np.concatenate(out); img=Image.new('L',(W,H),0); dr=ImageDraw.Draw(img); [dr.polygon(r,fill=1) for r in ROI[(k,s)]]; inn=(P[:,:2]-5*P[:,2:]).round().astype(int); val=a[inn[:,1].clip(0,H-1),inn[:,0].clip(0,W-1)]; good=(val>(85 if (k,s)==('3','R') else 118))&(val<250)&~((k=='6')&(P[:,0]>420)&(P[:,0]<446)&(P[:,1]>186))&~((k=='3')&(s=='L')&(P[:,0]<403)&(P[:,1]>500)&(P[:,1]<514)); keep=good&(np.asarray(img)[P[:,1].round().astype(int).clip(0,H-1),P[:,0].round().astype(int).clip(0,W-1)]>0); return P[keep]
+if __name__=='__main__':
+    for k,ss,box,sc in (('6','L',(330,130,600,400),4),('7','R',(230,110,640,555),3),('3','LR',(170,390,560,740),4)):
+        im=Image.open(IMG[k]).convert('RGB').resize([d*sc for d in Image.open(IMG[k]).size],Image.LANCZOS); d=ImageDraw.Draw(im)
+        for s in ss:
+            P=contour(k,s); print(k,s,len(P))
+            for x,y,nx,ny in P: d.ellipse((x*sc-3,y*sc-3,x*sc+3,y*sc+3),fill=(255,0,0)); d.line((x*sc,y*sc,(x+5*nx)*sc,(y+5*ny)*sc),fill=(0,160,0),width=2)
+        im.crop([b*sc for b in box]).save(f'c{k}.png')
+    a=[Image.open(f'c{k}.png') for k in '673']; W=sum(i.width for i in a); o=Image.new('RGB',(W,max(i.height for i in a)),'white'); x=0
+    for i in a: o.paste(i,(x,0)); x+=i.width
+    o.resize((o.width//2,o.height//2)).save('c_all.png'); print(o.size)

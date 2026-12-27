@@ -1,0 +1,87 @@
+"""손 한쪽을 GLB에 담는다. 뼈대 있는 것(rig)과 멈춘 것(still)"""
+from rig import *
+from glb import GLB
+import embreex.rtcore_scene as rs
+from embreex.mesh_construction import TriangleMesh
+T='/home/claude/work/sg/s3/tex/'; ARM=json.load(open(T+'arm.json')); HAND={'L':'LeftHand','R':'RightHand'}; NUM={'L':(1,2,3),'R':(4,5,6)}; KO={'L':'왼손','R':'오른손'}
+def quat(R): q=Ro.from_matrix(R).as_quat(); return q*np.where(q[...,3:]<0,-1,1)
+def expand(idx,uvc):
+    """이음새에서 정점을 나눈다: (묶은 번호, 펼친 자리)가 같으면 한 정점"""
+    k=np.c_[idx.ravel(),np.round(uvc.reshape(-1,2)*(1<<20)).astype(np.int64)]; u,f,i=np.unique(k,axis=0,return_index=True,return_inverse=True); return u[:,0].astype(int),uvc.reshape(-1,2)[f],i.reshape(-1,3)
+def u16w(W):
+    w=np.floor(W*65535+.5).astype(np.int64); w[np.arange(len(w)),w.argmax(1)]+=65535-w.sum(1); return w
+def split_arm(s):
+    """아래팔 끝을 따로: 그림의 세로 자리로 줄을 고른다"""
+    if hasattr(s,'split'): return s.split
+    uv=s.corner_uv(); F=s.faces(); on=(uv[...,1]>.80).all(1)&(uv[...,0]>.446).all(1)&(s.fam[F]=='forearm').all(1); v=np.unique(np.round(uv[on][...,1],5)); mm=lambda q:ARM['mm'][0]+(q-ARM['v'][0])/(ARM['v'][1]-ARM['v'][0])*(ARM['mm'][1]-ARM['mm'][0]); c=v[(mm(v)>ARM['mm'][0]+3)&(mm(v)<204.5)]; vb=c.max(); end=on&(uv[...,1].min(1)>=vb-1e-4); drop=end&(uv[...,1].min(1)>=ARM['v'][1]-1e-4); return ~end,end&~drop,mm(vb)
+def pack(G,V,N_,UV,F,mat,J,W,targets=None,extra=None,short=True):
+    """정점 묶음(primitive). short: 펼침과 무게를 16비트로"""
+    n=len(V); at=dict(POSITION=G.acc(np.asarray(V)/1000,'VEC3',target=34962,mm=True),NORMAL=G.acc(nz(N_),'VEC3',target=34962)); at['TEXCOORD_0']=G.acc(np.clip(np.round(UV*65535),0,65535),'VEC2','u2',True,34962) if short else G.acc(UV,'VEC2',target=34962)
+    if J is not None: at['JOINTS_0']=G.acc(J,'VEC4','u1',target=34962); at['WEIGHTS_0']=G.acc(u16w(W),'VEC4','u2',True,34962)
+    for k,(a,typ,t,nm) in (extra or {}).items(): at[k]=G.acc(a,typ,t,nm,target=34962)
+    p=dict(attributes=at,indices=G.acc(np.asarray(F).ravel(),'SCALAR','u2' if n<=65535 else 'u4',target=34963),material=mat,mode=4)
+    if targets: p['targets']=targets
+    return p
+_d=np.random.default_rng(5).normal(size=(96,3)); _d/=np.linalg.norm(_d,axis=1,keepdims=True)
+def scene(ms): C=rs.EmbreeScene(); [TriangleMesh(C,np.asarray(v,np.float32),np.asarray(f,np.int32)) for v,f in ms]; return C
+def ao(P,N_,C,far=70.,eps=.25):
+    o=np.empty(len(P))
+    for a in range(0,len(P),20000): p,n=P[a:a+20000],N_[a:a+20000]; d=_d[None]+n[:,None]; d/=np.linalg.norm(d,axis=2,keepdims=True); O=np.repeat((p+n*eps)[:,None],len(_d),1).reshape(-1,3); q=C.run(O.astype(np.float32),d.reshape(-1,3).astype(np.float32),output=1); t=np.where(q['primID']>=0,np.clip(q['tfar']/far,0,1),1.); o[a:a+20000]=t.reshape(len(p),-1).mean(1)
+    return o
+class Shade:
+    """앱용 정점 색: 손과 관이 가린 그늘 x 눌려 핏기가 빠진 색"""
+    def __init__(s,sides,tube): s.S=sides; s.tube=tube
+    def cover(s,q):
+        if hasattr(q,'COVER'): return q.COVER
+        h=q.h; C=np.zeros(q.S.n,bool); X=(h.rest*1000)[q.S.first]; NL=getattr(s,'NL',None) or make(SG('../hand/web')); s.NL=NL
+        for f,n in NL.items(): p=(X-n.o)@n.R; m=np.where((np.abs(p[:,0]-n.xc)<n.W+2)&(p[:,1]>n.bed(p[:,0],p[:,2])-2.5)&(p[:,2]<n.zp+2)&(p[:,2]>n.zf-2))[0]; x,z,H,_=n.foot(p[m]); d,_=n.dist(x,z); C[m[(d<.6)&(np.abs(H)<1.6)]]=True
+        C[q.UB>=0]=True; q.NV=np.unique(q.nidx); q.COVER=C; return C
+    def occ(s,ups):
+        """ups: {'L':(..),'R':(..)} -> 손마다 묶은 정점의 트인 정도"""
+        X={d:s.S[d].truth(ups[d]) for d in 'LR'}; C=scene([s.tube]+[(X[d],np.r_[s.S[d].faces(),s.S[d].nidx[s.S[d].nF[:,::-1] if d=='L' else s.S[d].nF]]) for d in 'LR']); o={}
+        for d in 'LR':
+            q=s.S[d]; cov=s.cover(q).copy(); a=ao(X[d],q.normals(X[d],ups[d]),C); cov[q.NV]=False; w=(~cov).astype(float); w[q.NV]=0; a=a.copy()
+            for _ in range(12): n=q.S.A@w; t=np.where(n>1e-6,(q.S.A@(a*w))/np.maximum(n,1e-6),a); m=cov&(w==0)&(n>1e-6); a[m]=t[m]; w[m]=1
+            a[q.NV]=np.maximum(a[q.NV],.80); o[d]=a
+        return o
+    def blanch(s,q,up):
+        """눌린 정도(살, 둘레, 손톱 끝)"""
+        q.truth(up); A=q.S.A; p=np.clip(np.linalg.norm(q.U,axis=1)/1.1,0,1)**.8
+        for _ in range(4): p=.5*p+.5*(A@p)
+        r=p.copy()
+        for _ in range(12): r=.4*r+.6*(A@r)
+        r=np.clip(np.clip(r*2.2,0,1)*(1-np.clip(p*1.5,0,1)),0,1); p=np.clip(p*1.25,0,1); s.cover(q); p[q.NV]=0; r[q.NV]=0; NLs=s.NL
+        for k,f in enumerate(FN):
+            if f in F3 and up[F3.index(f)]<=0: i=q.nidx[k*q.nv:(k+1)*q.nv]; z=((q.h.rest[q.n0+k*q.nv:q.n0+(k+1)*q.nv]*1000-NLs[f].o)@NLs[f].R)[:,2]; t=np.clip((NLs[f].zf+4.6-z)/2.6,0,1); p[i]=.75*t*t*(3-2*t)
+        return p,r
+    def color(s,q,a,up):
+        p,r=s.blanch(q,up); o=np.clip(a*1.18,0,1)[:,None]; c=1-.62*(1-o**np.array((.72,1.,1.16))); c=c*(1+p[:,None]*np.array((.16,.22,.14)))*(1+r[:,None]*np.array((.03,-.07,-.07))); return np.clip(c,0,1)
+def materials(G,s,tex):
+    """tex: 그림 파일. 피부, 손톱, 팔 끝"""
+    k=s.side; return dict(skin=G.material(f'Skin_{k}',tex['color'],tex['normal'],tex['orm'],occ=False,spec=.85),nail=G.material(f'Nail_{k}',tex['color'],tex['normal'],tex['orm'],occ=False,coat=(.16,.18)),arm=G.material(f'SkinEnd_{k}',tex['arm'],tex['armn'],None,rough=.51,occ=False,spec=.85,alpha='BLEND',clamp=1))
+def rig(G,s,tex,parent=None,shade=None,keep={}):
+    """뼈대, 살, 손톱, 팔 끝. 돌려주는 값: 관절 노드 번호, 메시 노드 번호, 차이 모양 이름"""
+    k=s.side; num=NUM[k]; m=materials(G,s,tex); top=G.node(HAND[k],parent,extras=dict(name=KO[k])); Lc=s.local((0,0,0)); jn=[None]*len(s.names)
+    for i in s.order: q=quat(Lc[i,:3,:3]); jn[i]=G.node(f'{k}_{s.names[i]}',top if s.parent[i]<0 else jn[s.parent[i]],translation=[float(x)/1000 for x in Lc[i,:3,3]],rotation=[float(x) for x in q])
+    I=s.inv.copy(); I[:,:3,3]/=1000; ib=G.acc(I.transpose(0,2,1).reshape(-1,16),'MAT4'); G.j['skins'].append(dict(name=f'{k}_Skin',joints=jn,inverseBindMatrices=ib,skeleton=jn[s.order[0]])); sk=len(G.j['skins'])-1
+    body,end,at=split_arm(s); F,uv=s.faces(),s.corner_uv(); vi,vu,vf=expand(F[body],uv[body]); order=[f'{t}{i}' for t in ('release','open') for i in range(3)]+[f'pair{a}{b}' for a,b in s.pairs]; tn=[f'{o[:-1]}{num[int(o[-1])]}' if not o.startswith('pair') else f'pair{num[int(o[4])]}{num[int(o[5])]}' for o in order]
+    col=None
+    if shade is not None: col={a:b[0] for a,b in shade.items()}; coln={a:b[1] for a,b in shade.items()}; base_=col['base']; ex=dict(COLOR_0=(np.c_[np.round(base_[vi]*255),np.full(len(vi),255)],'VEC4','u1',True))
+    def targets(idx):
+        o=[]
+        for q in order:
+            d=s.M[q][idx]/1000; dn=s.MN[q][idx]; r=np.where((np.abs(d).max(1)>1e-9)|(np.abs(dn).max(1)>1e-4))[0]; t=dict(POSITION=G.sparse(len(idx),r,d[r],mm=True),NORMAL=G.sparse(len(idx),r,dn[r]))
+            if col is not None: dc=col[q][idx]; r=np.where(np.abs(dc).max(1)>.004)[0]; t['COLOR_0']=G.sparse(len(idx),r,np.c_[dc[r],np.zeros(len(r))],'VEC4',t='i1')
+            o.append(t)
+        return o
+    ms={}; ms['skin']=G.node(f'{k}_Skin',top,skin=sk,mesh=G.mesh(f'{k}_SkinMesh',[pack(G,s.B[vi],s.BN[vi],vu,vf,m['skin'],s.J[vi],s.W[vi],targets(vi),ex if col is not None else None)],tn)); keep[f'{k}_Skin']=('skin',vi)
+    ei,eu,ef=expand(F[end],uv[end]); eu=np.c_[(eu[:,0]-ARM['u'][0])/(ARM['u'][1]-ARM['u'][0]),(eu[:,1]-ARM['v'][0])/(ARM['v'][1]-ARM['v'][0])]; exa=dict(COLOR_0=(np.c_[np.round(base_[ei]*255),np.full(len(ei),255)],'VEC4','u1',True)) if col is not None else None; ms['arm']=G.node(f'{k}_ArmEnd',top,skin=sk,mesh=G.mesh(f'{k}_ArmEnd',[pack(G,s.B[ei],s.BN[ei],np.clip(eu,0,1),ef,m['arm'],s.J[ei],s.W[ei],None,exa)])); keep[f'{k}_ArmEnd']=('skin',ei)
+    V,N_,U,Fn,j=s.nails((0,0,0)); J=np.zeros((len(V),4),int); J[:,0]=j; W=np.zeros((len(V),4)); W[:,0]=1; tg=None; exn=None; ns=None
+    if col is not None:
+        q=np.arange(len(V)); exn=dict(COLOR_0=(np.c_[np.round(coln['base']*255),np.full(len(q),255)],'VEC4','u1',True)); tg=[]
+        for o in order: dc=coln[o]; r=np.where(np.abs(dc).max(1)>.004)[0]; tg.append(dict(POSITION=G.zeros(len(q),mm=True),NORMAL=G.zeros(len(q)),COLOR_0=G.sparse(len(q),r,np.c_[dc[r],np.zeros(len(r))],'VEC4',t='i1')))
+    ms['nail']=G.node(f'{k}_Nails',top,skin=sk,mesh=G.mesh(f'{k}_Nails',[pack(G,V,N_,U,Fn,m['nail'],J,W,tg,exn)],tn if tg else None)); keep[f'{k}_Nails']=('nail',None); print(' ',k,s.level,'살 정점',len(vi),'면',body.sum(),'손톱 면',len(Fn),'팔 끝 면',end.sum(),'팔 끝 시작',round(float(at)),'mm'); return dict(joint=jn,mesh=ms,morph=tn,order=order,top=top)
+def still(G,s,tex,up,parent=None,occ=None,shade=None):
+    """멈춘 손(뼈대 없음)"""
+    k=s.side; m=materials(G,s,tex); top=G.node(HAND[k],parent,extras=dict(name=KO[k])); X=s.truth(up); N_=s.normals(X,up); body,end,_=split_arm(s); F,uv=s.faces(),s.corner_uv(); C_=None if occ is None else shade.color(k,occ,up); c=None if occ is None else np.c_[np.round(C_[0]*255),np.full(s.n,255)]; cn=None if occ is None else np.c_[np.round(C_[1]*255),np.full(len(C_[1]),255)]; ex=lambda i:None if c is None else dict(COLOR_0=(c[i],'VEC4','u1',True))
+    vi,vu,vf=expand(F[body],uv[body]); G.node(f'{k}_Skin',top,mesh=G.mesh(f'{k}_Skin',[pack(G,X[vi],N_[vi],vu,vf,m['skin'],None,None,None,ex(vi),False)])); ei,eu,ef=expand(F[end],uv[end]); eu=np.c_[(eu[:,0]-ARM['u'][0])/(ARM['u'][1]-ARM['u'][0]),(eu[:,1]-ARM['v'][0])/(ARM['v'][1]-ARM['v'][0])]; G.node(f'{k}_ArmEnd',top,mesh=G.mesh(f'{k}_ArmEnd',[pack(G,X[ei],N_[ei],np.clip(eu,0,1),ef,m['arm'],None,None,None,ex(ei),False)])); V,Nn,U,Fn,_=s.nails(up); G.node(f'{k}_Nails',top,mesh=G.mesh(f'{k}_Nails',[pack(G,V,Nn,U,Fn,m['nail'],None,None,None,None if c is None else dict(COLOR_0=(cn,'VEC4','u1',True)),False)])); return top

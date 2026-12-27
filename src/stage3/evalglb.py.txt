@@ -1,0 +1,56 @@
+"""만든 GLB를 규격대로 다시 계산해 따로 푼 모양과 견준다. python3 evalglb.py 파일 이름 level"""
+from clips import *
+from glb import read, array
+from scipy.spatial.transform import Slerp
+class File:
+    def __init__(f,path):
+        f.j,f.b=read(path); f.A={}; f.parent={}
+        for i,n in enumerate(f.j['nodes']):
+            for c in n.get('children',[]): f.parent[c]=i
+        f.name={n['name']:i for i,n in enumerate(f.j['nodes'])}; f.clip={a['name']:a for a in f.j.get('animations',[])}
+    def a(f,i):
+        if i not in f.A: f.A[i]=array(f.j,f.b,i)
+        return f.A[i]
+    def state(f,clip=None,t=0.):
+        """노드의 이동, 회전, 배율, 모양의 세기"""
+        s={i:[np.array(n.get('translation',(0,0,0.))),np.array(n.get('rotation',(0,0,0,1.))),np.array(n.get('scale',(1,1,1.))),np.array(n.get('weights') or (f.j['meshes'][n['mesh']].get('weights') if 'mesh' in n else None) or [])] for i,n in enumerate(f.j['nodes'])}
+        if clip:
+            c=f.clip[clip]
+            for ch in c['channels']:
+                sm=c['samplers'][ch['sampler']]; T=f.a(sm['input'])[:,0]; V=f.a(sm['output']); i,p=ch['target']['node'],ch['target']['path']; u=np.clip(t,T[0],T[-1])
+                if p=='rotation': s[i][1]=Slerp(T,Ro.from_quat(V))(u).as_quat()
+                elif p=='weights': V=V.reshape(len(T),-1); s[i][3]=np.array([np.interp(u,T,V[:,k]) for k in range(V.shape[1])])
+                elif p=='translation': s[i][0]=np.array([np.interp(u,T,V[:,k]) for k in range(3)])
+                elif p=='scale': s[i][2]=np.array([np.interp(u,T,V[:,k]) for k in range(3)])
+        return s
+    def world(f,s):
+        W={}
+        def w(i):
+            if i not in W: t,q,c,_=s[i]; M=np.eye(4); M[:3,:3]=Ro.from_quat(q).as_matrix()*c; M[:3,3]=t; W[i]=(w(f.parent[i])@M) if i in f.parent else M
+            return W[i]
+        [w(i) for i in s]; return W
+    def verts(f,node,s,W,color=False):
+        n=f.j['nodes'][f.name[node]]; m=f.j['meshes'][n['mesh']]; p=m['primitives'][0]; at=p['attributes']; P=f.a(at['POSITION']).copy(); N=f.a(at['NORMAL']).copy(); C=f.a(at['COLOR_0'])[:,:3].copy() if 'COLOR_0' in at else None
+        for k,v in enumerate(s[f.name[node]][3]):
+            if abs(v)>1e-9: g=p['targets'][k]; P+=v*f.a(g['POSITION']); N+=v*f.a(g['NORMAL']); C=(C+v*f.a(g['COLOR_0'])[:,:3]) if C is not None and 'COLOR_0' in g else C
+        if 'skin' not in n: M=W[f.name[node]]; return P@M[:3,:3].T+M[:3,3],nz(N@np.linalg.inv(M[:3,:3])),C
+        sk=f.j['skins'][n['skin']]; I=f.a(sk['inverseBindMatrices']).reshape(-1,4,4).transpose(0,2,1); M=np.array([W[j]@I[k] for k,j in enumerate(sk['joints'])]); J=f.a(at['JOINTS_0']).astype(int); w=f.a(at['WEIGHTS_0']); w=w/w.sum(1,keepdims=True); B=np.einsum('nk,nkab->nab',w,M[J]); return np.einsum('nab,nb->na',B[:,:3,:3],P)+B[:,:3,3],nz(np.einsum('nab,nb->na',B[:,:3,:3],N)),C
+def near(A,B):
+    """정점 순서가 바뀐 파일도 잴 수 있게 가장 가까운 정점과 견준다"""
+    return cKDTree(B).query(A)[0]
+if __name__=='__main__':
+    path,level=sys.argv[1],sys.argv[2]; f=File(path); nm=path.split('/')[-1][:-4]; mp=np.load(f'/home/claude/work/sg/s3/tmp/map_{nm}.npz'); ks=[k for k in 'LR' if f'{k}_Skin' in f.name]; S={k:Side(k,level) for k in ks}; worst={}; ang={}
+    for fg in FING:
+        s=f.state('Fing_'+fg,.5) if 'Fing_'+fg in f.clip else None
+        for k in ks:
+            up=tuple(1-int(c) for c in (fg[:3] if k=='L' else fg[3:])); st_=s or f.state('Fing_'+(fg[:3] if k=='L' else fg[3:]),.5); W=f.world(st_); Y=S[k].truth(up); Nn=S[k].normals(Y,up)
+            for m in ('Skin','ArmEnd'): P,N,_=f.verts(f'{k}_{m}',st_,W); i=mp[f'{k}_{m}']; e=np.linalg.norm(P*1000-Y[i],axis=1).max(); worst[(k,m)]=max(worst.get((k,m),0),float(e)); a=np.degrees(np.arccos(np.clip((N*Nn[i]).sum(1),-1,1))); ang[(k,m)]=max(ang.get((k,m),0),float(np.percentile(a,99.9)))
+            P,N,_=f.verts(f'{k}_Nails',st_,W); V=S[k].nails(up); worst[(k,'Nails')]=max(worst.get((k,'Nails'),0),float(np.linalg.norm(P*1000-V[0],axis=1).max()))
+    print(nm,'운지 15가지, 계산과 파일의 최대 차이(mm)',{'_'.join(k):round(v,4) for k,v in worst.items()},'노멀 차이 99.9%(도)',{'_'.join(k):round(v,2) for k,v in ang.items()})
+    # 움직이는 동안: 여닫기 클립과 차례로 짚기
+    mid=0; pen=0; g=np.random.default_rng(3); jobs=[(c,t) for c in f.clip if c.startswith('Hole') for t in (.1+.14*.45,.1+.14*.7,.7+.14*.4)]+[('Scale_Hyangak',t) for t in (np.array([3,9,12,17])*STEP-.05) if 'Scale_Hyangak' in f.clip]
+    for c,t in jobs:
+        s=f.state(c,t); W=f.world(s)
+        for k in ks:
+            w=s[f.name[f'{k}_Skin']][3]; up=tuple(float(x) for x in w[3:6]); P,_,_=f.verts(f'{k}_Skin',s,W); i=mp[f'{k}_Skin']; Y=S[k].truth(up); e=np.linalg.norm(P*1000-Y[i],axis=1); mid=max(mid,float(e.max())); d,_=wall(P*1000,[NUM[k][q] for q in range(3) if up[q]<.2]); pen=max(pen,float(-(d[S[k].fam[i]!='forearm']).min()))
+    print('  움직이는 동안',len(jobs),'장면: 계산과 차이 최대',round(mid,3),'mm, 관 속으로 최대',round(pen,3),'mm')

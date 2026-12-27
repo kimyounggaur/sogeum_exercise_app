@@ -1,0 +1,56 @@
+"""국악원 사진 3·6·7의 카메라와 사진 속 소금 치수를 함께 역산한다.
+세계: x=0 취구 가운데, +x 관 끝, +y 지공 쪽, +z 연주자 쪽, mm. 카메라: X 오른쪽, Y 아래, Z 앞."""
+import numpy as np, json
+from scipy.optimize import least_squares
+from scipy.spatial.transform import Rotation as Ro
+SIZE={'6':(829,555),'7':(819,555),'3':(1079,1179)}
+def look(eye,at,up=(0,1,0)):
+    f=np.array(at,float)-eye; f/=np.linalg.norm(f); r=np.cross(f,up); r/=np.linalg.norm(r); d=np.cross(f,r); return np.stack([r,d,f])
+class Cam:
+    def __init__(s,k,p): s.k=k; s.R=Ro.from_rotvec(p[:3]).as_matrix(); s.t=np.array(p[3:6]); s.f=np.exp(p[6]); s.c=np.array(SIZE[k])/2; s.eye=-s.R.T@s.t
+    def px(s,P): q=np.asarray(P,float)@s.R.T+s.t; return s.c+s.f*q[...,:2]/q[...,2:3]
+    def depth(s,P): return (np.asarray(P,float)@s.R.T+s.t)[...,2]
+    def ray(s,uv): d=np.c_[(np.atleast_2d(uv)-s.c)/s.f,np.ones(len(np.atleast_2d(uv)))]@s.R; return d/np.linalg.norm(d,axis=1,keepdims=True)
+# 관측: 지공(축 위 x 이름), 옆 구멍, 끝, 마디, 외곽선
+OBS={
+'6':dict(holes={'M':(220.5,210.5),'h4':(554,236),'h5':(598.5,238),'h6':(650.5,243.5),'plug':(722.5,249),'hid':(762,251.5)},side=(692.5,261.5),axis={'R':(786.5,268),'n1':(167,221),'n2':(269,226),'n3':(410,240),'n4':(596.5,254)},
+  top=[(300,203.5),(345,210),(530,226.5),(560,228.5),(625,233),(660,237),(700,240),(725,242)],bot=[(300,251),(345,254.5),(560,271),(630,277),(660,279),(700,281.5),(725,283.5),(780,287.5)]),
+'7':dict(holes={'h1':(172,134.5),'h2':(234,150),'h3':(297.5,162.5),'plug':(669,231.5),'hid':(736,244)},side=(609,248.5),axis={'R':(781,276.5),'n3':(136,155)},
+  top=[(170,120),(205,127),(240,134.5),(275,142),(310,149.5),(350,157),(570,198),(600,203),(640,210),(680,218),(760,233)],bot=[(170,201),(200,206),(250,215),(290,223),(600,281.5),(640,288.5),(668,293.5),(740,308)]),
+'3':dict(holes={},side=None,axis={'R':(104.5,510),'n4':(284.5,498),'n2':(604,477),'n1':(701,471)},
+  top=[(110,492),(125,490.5),(200,485.5),(260,480),(300,478.3),(350,475.2),(515,462),(540,460)],bot=[(110,528),(127,527.3),(165,525),(195,522.8),(353,513.7),(400,510.5),(525,501),(545,500)])}
+NAMES=['h1','h2','h3','h4','h5','h6','side','plug','hid','R','n1','n2','n3','n4']
+PRIOR=dict(h1=(125.6,3),h2=(152.45,3),h3=(179.25,3),h4=(208.15,3),h5=(236.15,3),h6=(266.4,5),side=(298,8),plug=(322,20),hid=(350,20),R=(367,12),n1=(-31,30),n2=(29,30),n3=(115,30),n4=(236,30))
+S0=1.0
+def unpack(v): return dict(zip(NAMES,v[:14])),v[14],v[15],{k:Cam(k,v[16+7*i:23+7*i]) for i,k in enumerate('673')}   # 자리, 옆 구멍 각도, 반지름
+def res(v,detail=False):
+    X,th,r,C=unpack(v); X=dict(X,M=0.); o=[]; info={}
+    for k,c in C.items():
+        w=dict(zip('673',(1.5,2.2,2.0)))[k]; O=OBS[k]; e=[]
+        for n,p in O['holes'].items(): rr=r-.3; e.append((c.px((X[n],rr,0))-p)/w)
+        if O['side']: e.append((c.px((X['side'],r*np.cos(th),r*np.sin(th)))-O['side'])/w)
+        for n,p in O['axis'].items():
+            # 축을 따라가는 방향으로만 잰다
+            q=c.px((X[n],0,0)); u=c.px((X[n]+5,0,0))-c.px((X[n]-5,0,0)); u/=np.linalg.norm(u); e.append(np.array([(q-p)@u/w/1.5]))
+        for sgn,L in ((1,O['top']),(-1,O['bot'])):
+            d=c.ray(np.array(L)); n=np.cross([1.,0,0],d); n/=np.linalg.norm(n,axis=1,keepdims=True); s=n@c.eye; t=-(c.eye@d.T); 
+            # 위 외곽선이면 부호가 카메라 위쪽
+            up=np.sign((n@-c.R[1])); pix=c.f/np.linalg.norm(c.eye-np.array([180,0,0])); e.append((s*up*-1*-1 if False else (np.abs(s)-r))*pix/w)
+        info[k]=np.concatenate([np.ravel(a) for a in e])*w; o+=[np.ravel(a) for a in e]
+        o.append(np.array([(np.log(c.f)-np.log(dict(zip('673',(2600,2600,3800)))[k]))/.35]))
+    o.append(np.array([(X[n]-m)/s for n,(m,s) in PRIOR.items()])); o.append(np.array([(r-13.)/.6,(th-.9)/1.]))
+    return (np.concatenate(o),info) if detail else np.concatenate(o)
+def start():
+    v=[PRIOR[n][0] for n in NAMES]+[.9,13.]
+    for k,eye,at in (('6',(330,560,1350),(180,-10,0)),('7',(700,420,760),(240,0,0)),('3',(120,60,-2300),(200,-130,0))):
+        R=look(np.array(eye,float),at); f=dict(zip('673',(2600,2600,3800)))[k]
+        # 화면 가운데가 at에 오도록
+        v+=list(Ro.from_matrix(R).as_rotvec())+list(-R@np.array(eye,float))+[np.log(f)]
+    return np.array(v,float)
+if __name__=='__main__':
+    v=start(); best=None
+    s=least_squares(res,v,x_scale=np.r_[np.full(14,3.),.2,.3,np.tile([.05,.05,.05,30,30,60,.2],3)],loss='soft_l1',max_nfev=600)
+    X,th,r,C=unpack(s.x); e,info=res(s.x,True); print('비용',round(s.cost,1)); print({k:round(a,1) for k,a in X.items()},'옆 구멍',round(np.degrees(th)),'반지름',round(r,2))
+    for k,c in C.items():
+        d=c.eye-np.array([200,0,0]); print('사진',k,'눈',c.eye.round(),'f',round(c.f),'방위',round(np.degrees(np.arctan2(d[0],d[2]))),'높이',round(np.degrees(np.arcsin(d[1]/np.linalg.norm(d)))),'px/mm',round(c.f/c.depth((200,0,0)),2),'오차 px rms',round(np.sqrt((info[k]**2).mean()),2),'최대',round(np.abs(info[k]).max(),1))
+    json.dump(dict(v=s.x.tolist()),open('cams.json','w'))

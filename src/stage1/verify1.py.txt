@@ -1,0 +1,54 @@
+"""1단계 자세 검사: 밀폐, 파고듦, 겹침, 두 손 간격, 중간 동작, 손목"""
+from state import *
+from check import lower, inside, weld
+from both import COMBO
+from scipy.spatial import cKDTree
+import itertools, sys
+AR=[a for a in sys.argv[1:] if a!='-q']; res=AR[0] if AR else 'light'; src=AR[1] if len(AR)>1 else None
+quiet='-q' in sys.argv; b=Body(res,src); S=b.S; fam=S.fam; fl=fam!='forearm'; t0=time.time(); out={}
+def seal(X,F,k,n=48):
+    """닿은 띠: 지공 둘레 48방향에서 살이 겉면에 붙어 있는 너비(mm)"""
+    cx,d=TB.HOLES[k]; a=np.linspace(0,2*np.pi,n,endpoint=False); band=np.zeros(n); ok=np.ones(n,bool); rim=None
+    for e in np.arange(0.,3.01,.1):
+        R=d/2+e; x,z=cx+R*np.cos(a),R*np.sin(a); t=TB.top(x,z); g=lower(X,F,x,z,t-6)-t; c=g<.05
+        if rim is None: rim=float(g.max())
+        ok&=c; band[ok]=e
+    return rim,band
+pairs=[('index','middle'),('middle','ring'),('ring','pinky'),('thumb','index'),('thumb','middle'),('thumb','ring'),('thumb','pinky'),('middle','pinky')]
+Ffam=fam[S.F]
+def overlap(X,prs):
+    w={}
+    for a,c in prs:
+        f=S.F[(Ffam==c).all(1)]; u,i=np.unique(f,return_inverse=True); w[a+'-'+c]=inside(X[fam==a],X[u],i.reshape(-1,3))
+    return w
+NUMS={'L':(1,2,3),'R':(4,5,6)}; shapes={'L':['111','110','101','100','011','001','000'],'R':['111','110','101','100','001','000']}; M={}
+rows=[]
+for s in 'LR':
+    for var in [()]+[(v,) for v in ('pinkyB','thumbB') if v in b.D[s]]:
+        for p in shapes[s]:
+            up=[1-int(c) for c in p]; Y,X,U,act,info=b.full(s,up,var,True); F=b.faces(s); r=dict(s=s,p=p,var=var)
+            d0=TB.dist(X); dw,_=wall(Y,[k for k,c in zip(NUMS[s],p) if c=='1']); r['in']=float(max(0,-dw[fl].min())); r['press']={g:round(float(max(0,-d0[fam==g].min())),2) for g in FOUR+('thumb','palm')}
+            for k,c,f in zip(NUMS[s],p,F3):
+                if c=='1': rim,band=seal(Y,F,k); r[f'{k}']=(round(rim,3),round(float(band.min()),1),round(float(np.median(band)),1))
+                else:
+                    cx,dm=TB.HOLES[k]; an=np.linspace(0,2*np.pi,24,endpoint=False); P=np.concatenate([np.c_[cx+q*dm/2*np.cos(an),np.zeros(24),q*dm/2*np.sin(an)] for q in (0,.5,1.)]); P[:,1]=TB.top(P[:,0],P[:,2]); r[f'{k}']=round(float(cKDTree(Y[fam==f]).query(P)[0].min()),1); r[f'{k}a']=round(float(TB.dist(Y[fam==f]).min()),1)
+            ov=overlap(Y,pairs); r['ov']=round(max(ov.values()),2); q=b.pose(s,up,var); r['lim']=round(b.h.limit_excess({k:v for k,v in q.items() if k!='wrist'})[0],1); rows.append(r); M[(s,p,var)]=Y
+            (not quiet) and print(res,s,p,var,'파고듦',round(r['in'],3),{k:r[str(k)] for k in NUMS[s]},'눌림',r['press'],'겹침',r['ov'],{k:round(v,2) for k,v in ov.items() if v>0},'한계',r['lim'],flush=True)
+cl=[r[str(k)] for r in rows for k in NUMS[r['s']] if isinstance(r[str(k)],tuple)]; op=[r[str(k)] for r in rows for k in NUMS[r['s']] if not isinstance(r[str(k)],tuple)]
+print('막은 지공 테두리 틈 최대',max(c[0] for c in cl),'닿은 띠 최소',min(c[1] for c in cl),'닿은 띠 중앙값 최소',min(c[2] for c in cl),'연 지공 위 빈 거리',min(op),max(op),'든 손가락과 관(어디든)',min(r[k] for r in rows for k in r if k.endswith('a') and k[0].isdigit()),'파고듦 최대',max(r['in'] for r in rows),'눌림 최대',max(max(r['press'].values()) for r in rows),'겹침 최대',max(r['ov'] for r in rows))
+g=[]
+for vl in ((),('pinkyB',)):
+    for vr in ((),('pinkyB',)):
+        for c in COMBO:
+            d,_=cKDTree(M[('L',c[:3],vl)][fl]).query(M[('R',c[3:],vr)][fl]); g.append((round(float(d.min()),1),c,vl,vr))
+print('두 손 최소',sorted(g)[:4],'기본만',min(x for x in g if not x[2] and not x[3]))
+# 움직이는 중간: 옆 손가락 짝마다 5x5 상태
+T=(0,.25,.5,.75,1.); worst={}
+for s in 'LR':
+    for i,(a,c) in enumerate((('index','middle'),('middle','ring'),('ring','pinky'))):
+        for ta,tc in itertools.product(T,T if c!='pinky' else (0,)):
+            up=[0,0,0]; up[i]=ta
+            if c!='pinky': up[i+1]=tc
+            Y=b.full(s,up); v=overlap(Y,[(a,c)])[a+'-'+c]; dw,_=wall(Y,[k for k,t in zip(NUMS[s],up) if t<=0]); worst[(s,a,c)]=max(worst.get((s,a,c),(0,0)),(round(v,3),)); worst['관']=max(worst.get('관',0),round(float(max(0,-dw[fl].min())),3))
+print('중간 동작 겹침',{str(k):v for k,v in worst.items()})
+print({s:np.round(b.D[s]['wrist'],1).tolist() for s in 'LR'},round(time.time()-t0),'s')

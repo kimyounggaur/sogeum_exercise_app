@@ -1,0 +1,15 @@
+"""3단계 그림: 2단계의 피부(4K 변위, 빛 번짐)와 3단계 악기. python3 still4.py 이름 운지 시점들 너비 높이 표본"""
+import sys,os; sys.path[:0]=['/home/claude/work/sg/s3','/home/claude/work/sg/src','/home/claude/work/sg/s1','/home/claude/work/sg/s2']; os.environ['SG_HAND']='hand2'
+import look, still3 as S3, still2 as S2, bpy, math
+from mathutils import Matrix
+def instrument(kind='trad'):
+    """악기 GLB를 그대로 불러 쓴다(mm x 0.1 크기로)"""
+    before=set(bpy.data.objects); bpy.ops.import_scene.gltf(filepath='/home/claude/work/sg/s3/glb/Sogeum_Trad.glb'); e=bpy.data.objects.new('stage',None); bpy.context.collection.objects.link(e); e.matrix_world=Matrix.Rotation(math.radians(-90),4,'X')@Matrix.Scale(100,4)
+    for o in [o for o in bpy.data.objects if o not in before and o is not e]:
+        if o.parent is None: o.parent=e; o.matrix_parent_inverse=Matrix.Identity(4)
+    bpy.context.view_layer.update()
+S3.tube=instrument
+S2.VIEW.update(sheet=dict(az=30,el=32,at=(204,-16,6),dist=1150,width=300))
+if __name__=='__main__':
+    name,fs,views,w,h,spp=sys.argv[1:7]
+    for f in fs.split(','): S3.scene3(f[:3],f[3:],'skin'); S3.shots(name+('_'+f if ',' in fs else ''),views,w,h,spp)

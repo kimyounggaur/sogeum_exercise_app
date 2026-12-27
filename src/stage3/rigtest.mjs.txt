@@ -1,0 +1,13 @@
+// 도우미(sogeum-rig.js)로 움직인 손과 클립으로 움직인 손을 견준다. node rigtest.mjs /glb/파일.glb
+import { open } from './serve.mjs'; import fs from 'node:fs'; fs.copyFileSync('../kit/sogeum-rig.js', './sogeum-rig.js');
+const S = await open(); await S.p.goto(S.url(process.argv[2])); await S.p.waitForFunction('window.ready', null, { timeout: 180000 });
+const r = await S.p.evaluate(async () => {
+  const { SogeumRig } = await import('/sogeum-rig.js'); const g = window.gltf, names = info.nodes.filter((n) => /^[LR]_(Skin|Nails|ArmEnd)\*$/.test(n)).map((n) => n.slice(0, -1)), max = (a, b) => { let m = 0; a.forEach((x, k) => { for (let i = 0; i < x.length; i += 3) m = Math.max(m, Math.hypot(x[i] - b[k][i], x[i + 1] - b[k][i + 1], x[i + 2] - b[k][i + 2])); }); return m; }; const o = { fing: 0, hole: 0, byName: [], n: 0 };
+  const clips = info.clips.map((c) => c[0]), want = {}; for (const c of clips.filter((c) => c.startsWith('Fing_'))) { pose(c, .5); want[c] = dump(names); } const mid = []; for (const c of clips.filter((c) => c.startsWith('Hole'))) for (const t of [.12, .17, .2, .76]) { pose(c, t); mid.push([c, t, dump(names)]); }
+  pose(null, 0); const rig = new SogeumRig(g), L = g.scene; for (const [c, d] of Object.entries(want)) { const code = c.slice(5).length === 6 ? c.slice(5) : null; if (!code) { continue; } rig.play(code, undefined, true); L.updateMatrixWorld(true); o.fing = Math.max(o.fing, max(dump(names), d)); o.n++; }
+  for (const [c, t, d] of mid) { const h = +c[4], u = t < .5 ? (t - .1) / .14 : 1 - (t - .7) / .14; rig.lift = [0, 0, 0, 0, 0, 0]; rig.lift[h - 1] = u; rig.pose(); L.updateMatrixWorld(true); o.hole = Math.max(o.hole, max(dump(names), d)); }
+  for (const n of rig.notes) o.byName.push(rig.play(n.name, n.system, true) === n.fingering || rig.play(n.id, undefined, true) === n.fingering);
+  // 0.14초 뒤에는 목표에 닿는다
+  rig.play('111111', undefined, true); rig.play('000000'); let k = 0; while (rig.update(1 / 60)) k++; o.frames = k; o.done = rig.lift.join(''); o.notes = rig.notes.length; o.okNames = o.byName.filter(Boolean).length; delete o.byName; return o;
+});
+console.log(process.argv[2], r, '오류', S.errs); await S.close();

@@ -1,0 +1,12 @@
+"""높이(mm) -> 노멀 그림. python3 normal.py L|R"""
+from map2 import *; import cv2
+O='/home/claude/work/sg/s2/tex/'; TMP='/home/claude/work/sg/s2/tmp/'
+def slopes(H,m,k0,k1):
+    N=m.N; r=np.arange(k0,k1); t=np.maximum(m.tid[k0:k1],0); ins=m.inside[k0:k1]; su=np.where(ins,m.su[t],12.9).astype(np.float32); sv=np.where(ins,m.sv[t],12.9).astype(np.float32); h=H[k0:k1]; gx=(np.roll(h,-1,1)-np.roll(h,1,1))/2*su; gy=(H[np.minimum(r+1,N-1)]-H[np.maximum(r-1,0)])/2*sv; return gx,gy
+def go(side,m,gain=1.):
+    H=np.load(O+side+'_height.npy').astype(np.float32); out=np.zeros((m.N,m.N,3),np.uint8)
+    for k in range(0,m.N,512): gx,gy=slopes(H,m,k,k+512); gx*=gain; gy*=gain; l=np.sqrt(gx*gx+gy*gy+1); out[k:k+512]=np.clip(np.stack([1/l,gy/l,-gx/l],2)*127.5+128,0,255).astype(np.uint8)
+    cv2.imwrite(O+side+'_normal.png',out,[cv2.IMWRITE_PNG_COMPRESSION,4]); return out
+if __name__=='__main__':
+    m=Map(4096)
+    for s in sys.argv[1:]: n=go(s,m); cv2.imwrite(TMP+s+'_v.jpg',np.hstack([cv2.resize(cv2.imread(O+s+'_color.png'),(1400,1400),interpolation=cv2.INTER_AREA),cv2.resize(n,(1400,1400),interpolation=cv2.INTER_AREA)]),[1,90]); print(s,'노멀')

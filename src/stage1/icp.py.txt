@@ -1,0 +1,49 @@
+"""표식점으로 맞춘 자세를 사진의 손 외곽선에 다시 맞춘다"""
+from fitphoto import *
+from contour import contour
+MARK[('3','R')].update({'wrist.r':(338,674,10),'wrist.u':(230,674,8),'wrist.p':(284,668,10)})
+MARK[('3','L')].update({'wrist.r':(523,592,10),'wrist.u':(430,612,12)}); MARK[('3','L')].pop('index.mcp')
+MARK[('6','L')].update({'wrist.p':(428,350,12)}); MARK[('6','L')].pop('wrist.u'); MARK[('6','L')].pop('wrist.r')
+for n in ('index.mcp','middle.mcp','ring.mcp','pinky.mcp'): MARK[('7','R')][n]=MARK[('7','R')][n][:2]+(16,)
+FA=np.where((h.fam!='forearm')|(h.rest[:,2]<.02))[0]
+def fit2(k,s,o0,n=30,win=(26,13,8),sig=2.2,free=()):
+    c=CS[k]; M=MARK[(k,s)]; C=contour(k,s); C=C[(C[:,1]<505)|(k!='7')];  names=list(M); ids=np.array([L.id[x] for x in names]); T=np.array([m[:2] for m in M.values()],float); W=np.array([m[2] for m in M.values()],float); f=np.array([-1 if s=='L' else 1,1,1.])
+    base=o0['pose']; G0=np.array(o0['G']); piv=np.array(o0['piv']); ez=o0['ez']; mm=c.f/np.linalg.norm(c.eye-np.array([190,0,0])); N=n
+    def rot(a): return np.array([[1,0,0],[0,np.cos(a),-np.sin(a)],[0,np.sin(a),np.cos(a)]]) if k=='3' else np.eye(3)
+    def full(v):
+        q=put(base,v[6:27]); q['wrist']=[float(v[27]),float(v[28]),0.]; sc=np.exp(v[29]); G=place(v,G0,piv); F=h.fk(q); X,NN=h.skin(q,None,G=F,normals=True); X=(X*1000*sc@G[:3,:3].T+G[:3,3])*f; NN=(NN@G[:3,:3].T)*f; return q,G,sc,F,X,NN
+    ww=[win[0]]
+    def match(X,NN,R,pj,W0):
+        uv=pj(X[FA]); Q=X[FA]@R.T; vd=Q-c.eye; vd/=np.linalg.norm(vd,axis=1,keepdims=True); N3=NN[FA]@R.T; nz=(N3*vd).sum(1); n2=N3@c.R.T; n2=n2[:,:2]/(np.linalg.norm(n2[:,:2],axis=1,keepdims=True)+1e-9); sil=np.abs(nz)<.42; uv=uv[sil]; n2=n2[sil]
+        D=uv[None]-C[:,None,:2]; nn=(D*C[:,None,2:]).sum(2); tt=np.abs(D[...,0]*-C[:,None,3]+D[...,1]*C[:,None,2]); ok=(tt<1.6*mm+1.)&(np.abs(nn)<W0)&(n2@C[:,2:].T>.6).T; a=np.where(ok,np.abs(nn)+.5*tt,1e6) if W0>8.5*mm else np.where(ok,-nn+.2*tt,1e6); i=a.argmin(1); r=nn[np.arange(len(C)),i]; r[a.min(1)>1e5]=np.nan; return r
+    def fun(v):
+        q,G,sc,F,X,NN=full(v); R=rot(v[30]); pj=lambda X: c.px(np.asarray(X)@R.T); e=list(((pj(X[ids])-T)/W[:,None]/1.6).ravel())
+        g=match(X,NN,R,pj,ww[0]); g=np.where(np.isnan(g),.4*ww[0],g); e+=list(g/(sig*mm/1.6)/np.sqrt(len(C)/45))
+        J3=lambda b,loc=None:(G[:3,:3]@((F[h.jid[b]]@np.r_[(0,0,0) if loc is None else loc,1])[:3]*1000*sc)+G[:3,3])*f
+        for g_,hn in COV[s].items():
+            b=J(g_,3); p=J3(b,h.contacts[g_+'-finger-pad']['position']); t=J3(b,h.tipz[g_]); w=.35 if s=='L' else .15; m=p*(1-w)+t*w; e+=[(m[0]-XI[hn])/2.5,(m[2])/3.,(m[1]-RI+.6)/.8]; A=(G[:3,:3]@F[h.jid[b]][:3,:3])*f[:,None]; e+=[A[1,0]/.2]
+        p=J3(T3[2],h.contacts['thumb-pad']['position']); e+=[(np.hypot(p[1],p[2])-RI)/2.]
+        if k=='7': p=J3(J('pinky',3),h.contacts['pinky-finger-pad']['position']); e+=[(np.hypot(p[1],p[2])-RI)/3.]
+        Y=X[SAMP]; d=np.hypot(Y[:,1],Y[:,2])-RI; e+=list(np.minimum(d+1.,0)/1.)
+        B={g_:h.ball(g_,F,G) for g_ in FOUR}
+        for a,b in (('index','middle'),('middle','ring'),('ring','pinky')): (A1,Ra),(Q,Rb)=B[a],B[b]; gg=(np.linalg.norm(A1[:,None]-Q[None],axis=2)-Ra[:,None]-Rb[None]).min(1); e+=list(np.minimum(gg+.5,0)/.8)
+        w=J3('wrist'); back=unit(h.G0[h.jid['forearm']][:3,3]-h.G0[h.jid['wrist']][:3,3]); ab=G[:3,:3]@back*f
+        if (k,s) in ARM:
+            for p,(u,vv,wd) in zip((w+25*ab,w+255*sc*ab),ARM[(k,s)]): e+=list((pj(p[None])[0]-(u,vv))/wd)
+        e+=[(get(q,b,a)-m)/(w*3) for (b,a),(m,w) in ez.items()]; e+=[v[27]/50,v[28]/35,(v[29]-.05)/.07,(v[30]-0)/.5]
+        e+=[1.*(max(0,lo-get(q,b,i))+max(0,get(q,b,i)-hi)) for b,Lm in RANGE.items() for i,(lo,hi) in enumerate(Lm)]; e+=[max(0,abs(v[28])-42)/2]
+        return np.array(e)
+    step=np.r_[np.full(3,.3),np.full(3,.05),np.full(23,.8),.006,.02]; v=np.array(o0['v'],float); v0=v.copy(); v[:6]=0
+    for x in win: ww[0]=x*mm/1.6; v,cst=lm(fun,v,step,n,tol=2e-3)
+    q,G,sc,F,X,NN=full(v); R=rot(v[30]); uv=c.px(X@R.T); e=np.linalg.norm(uv[ids]-T,axis=1); g=match(X,NN,R,lambda X:c.px(np.asarray(X)@R.T),8*mm); miss=np.isnan(g).mean(); g=g[~np.isnan(g)]/mm
+    H=(G[:3,:3]@F[h.jid['wrist']][:3,:3])*f[:,None]; w=(G[:3,:3]@(F[h.jid['wrist']][:3,3]*1000*sc)+G[:3,3])*f; back=unit(h.G0[h.jid['forearm']][:3,3]-h.G0[h.jid['wrist']][:3,3]); ab=G[:3,:3]@back*f
+    o=dict(cost=float(cst),scale=float(sc),roll=float(np.degrees(v[30])),wrist=[float(v[27]),float(v[28])],palm=(-H[:,2]).tolist(),back=H[:,1].tolist(),wristAt=w.tolist(),arm=ab.tolist(),pose=q,G=G.tolist(),v=v.tolist(),piv=piv.tolist(),ez=ez,contour=[float(np.abs(g).mean()),float(np.percentile(np.abs(g),95))])
+    print(k,s,'비용',round(cst,1),'크기',round(sc,3),'굴림',round(o['roll'],1),'손목 굽힘/옆',np.round(o['wrist'],1),'손끝 방향',np.round(o['palm'],2),'손등',np.round(o['back'],2),'손목 자리',np.round(w),'아래팔',np.round(ab,2),'외곽선 mm 평균/95%',np.round(o['contour'],2),'짝 없음',round(float(miss),2)); print('   표식 mm 평균',(e.mean()/mm).round(1),{n:round(float(x/mm),1) for n,x in zip(names,e)}); print('  ',{b.replace('-finger-phalanx','').replace('intermediate','i').replace('proximal','p').replace('distal','d'):[round(x) for x in a] for b,a in q.items()})
+    return o
+if __name__=='__main__':
+    import base as B; P=json.load(open(D+'s1/photofit.json')); out={}; t=time.time()
+    for ks in ('6L','7R','3L','3R'):
+        k,s=ks; o=P[ks]; o['piv']=list(np.array(B.OPT[s]['pivot'],float)); o['ez']=B.OPT[s]['easy']; out[ks]=fit2(k,s,o); print('  ',round(time.time()-t),'s',flush=True)
+    for o in out.values(): o['ez']=[[list(a),list(b)] for a,b in o['ez'].items()]
+    json.dump(out,open(D+'s1/icp.json','w'))
+    overlay('6',[('L',out['6L'])],D+'s1/o6.png',3,(330,130,600,400)); overlay('7',[('R',out['7R'])],D+'s1/o7.png',2); overlay('3',[('L',out['3L']),('R',out['3R'])],D+'s1/o3.png',3,(80,390,640,740))

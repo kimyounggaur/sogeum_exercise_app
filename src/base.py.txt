@@ -1,0 +1,17 @@
+import sys; from solve import *
+h=SG(); t0=time.time()
+OPT={}
+OPT['R']=dict(cover={'index':4,'middle':5,'ring':6},side=1,near=dict(index=.1,middle=.1,ring=.1),pitch=dict(index=-8,middle=-8,ring=-8),yaw=dict(index=0,middle=0,ring=0),thumb=(204.,1.),thumbUp=.7,thumbDir=(-.8,.35,-.45),pinky=(283.,8.),baseGap=(6.,60.),palmDir=(-.05,.92,-.38),backDir=(.1,.38,.92),easy=easy((-32,-36,-34,-30),(-32,-34,-32,-34),(-16,-18,-16,-18)),pivot=(236.,13.,0.))
+OPT['L']=dict(cover={'index':1,'middle':2,'ring':3},side=-1,near=dict(index=.35,middle=.35,ring=.3),pitch=dict(index=-34,middle=-30,ring=-24),yaw=dict(index=-20,middle=-20,ring=-20),thumb=(-119.,2.),pinkyAt=(-206.,23.,-13.),thumbUp=.6,thumbDir=(.75,.45,.45),pinky=None,pinkyClear=7.,baseGap=(-.2,2.5),palmDir=(-.25,.9,.36),backDir=(.1,.36,-.92),easy=easy((-22,-28,-30,-8),(-72,-64,-52,-22),(-26,-24,-20,-10),yaw=(0,0,0,-12)),pivot=(-152.,13.,0.))
+at={'R':(236.,-14.,62.),'L':(-140.,0.,-48.)}
+KIND='trad'
+def fitted(kind):
+    TB.use(kind); H=TB.HOLES; O=copy.deepcopy(OPT)
+    if kind!='trad': O['R']['thumb']=(H[4][0]-4.,1.); O['L']['thumb']=(-(H[1][0]-4.6),2.); O['R']['pinky']=(H[6][0]+16.6,8.); O['R']['pivot']=(H[5][0],12.,0.); O['L']['pivot']=(-H[2][0],12.,0.); O['L']['pinkyAt']=(-(H[3][0]+25.),22.,-13.)
+    return O,{'R':(H[5][0],-14.,62.),'L':(-H[2][0]+12.,0.,-48.)}
+if __name__=='__main__':
+    kind=sys.argv[1]; OPT,at=fitted(kind); sys.argv[1:]=sys.argv[2:]; out={}
+    for s in sys.argv[1:] or ('R','L'):
+        o=OPT[s]; w=World(1 if s=='R' else -1); g=Grip(h,w,o); q=start(o); G0=frame(o['palmDir'],o['backDir'],at[s],h); v=np.r_[np.zeros(6),[get(q,b,a) for b,a in VAR]]; 
+        for st in (0,1,2): v,c=lm(lambda x:g(x,q,G0,st),v,STEP,60); print(s,'stage',st,round(c,1)); print(s,'cost',round(c,1),round(time.time()-t0),'s'); q1=put(q,v[6:]); G1=place(v,G0,g.piv); out[s]=dict(pose=q1,matrix=G1.tolist()); print({k.replace('-finger-phalanx',''):[round(x) for x in a] for k,a in q1.items()})
+        json.dump(out[s],open(f'../out/{kind}_{s}.json','w'))

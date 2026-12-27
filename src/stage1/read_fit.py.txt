@@ -1,0 +1,13 @@
+from fitphoto import *
+P=json.load(open(D+'s1/icp.json'))
+for ks,o in P.items():
+    k,s=ks; q=o['pose']; G=np.array(o['G']); sc=o['scale']; F=h.fk(q); f=np.array([-1 if s=='L' else 1,1,1.]); a=np.radians(o['roll']) if k=='3' else 0; R=np.eye(3)   # 굴림은 카메라 쪽 보정이므로 악기 틀 값은 그대로
+    print('==',ks,'크기',round(sc,3))
+    for g in FOUR+('thumb',):
+        b=J(g,3) if g!='thumb' else T3[2]; A=(G[:3,:3]@F[h.jid[b]][:3,:3])*f[:,None]; t=-A[:,2]; side=1 if s=='R' else -1; nm=(g+'-finger' if g!='thumb' else g)
+        p=(G[:3,:3]@((F[h.jid[b]]@np.r_[h.contacts[nm+'-pad']['position'],1])[:3]*1000*sc)+G[:3,3])*f; e=(G[:3,:3]@((F[h.jid[b]]@np.r_[h.contacts[nm+'-fingertip']['position'],1])[:3]*1000*sc)+G[:3,3])*f
+        X,_=points(q,G,sc,h.pad[g],s); d=np.hypot(X[:,1],X[:,2])-RI; c=X[d.argmin()]
+        print(f'{g:7s} 지문면 {p.round(1)} 끝 {e.round(1)} 닿는 점 {c.round(1)} 거리 {d.min():.1f} 방향 {t.round(2)} 기울기 {np.degrees(np.arctan2(t[1],np.hypot(t[0],t[2]))):.0f} 돌아감 {np.degrees(np.arctan2(t[0],-side*t[2])):.0f} 손톱쪽 {A[:,1].round(2)}')
+    X,_=points(q,G,sc,np.where((h.bone==J('index',1))|((h.fam=='palm')&(h.rest[:,0]<-.012)&(h.rest[:,2]<-.055)))[0],s); d=np.hypot(X[:,1],X[:,2])-RI; print('검지 뿌리와 관',round(float(d.min()),1),X[d.argmin()].round(1))
+    m=(G[:3,:3]@(F[h.jid[J('middle',1)]][:3,3]*1000*sc)+G[:3,3])*f; print('중지 뿌리',m.round(1))
+print({k:round(float(v),1) for k,v in XI.items()})

@@ -1,0 +1,10 @@
+"""화면 위쪽(자세 확인)의 관에 새 대나무 그림을 입힌다. 이 관에는 실이 따로 없으므로 그림에 그려 넣는다"""
+import cv2, numpy as np
+from tube3 import L,RR,WRAPS,PITCH,base,TAU
+T='/home/claude/work/sg/s3/tex/'; W,H=4096,1024; a=cv2.imread(T+'bamboo_color.png'); a=cv2.resize(a,(W,H),interpolation=cv2.INTER_AREA).astype(np.float32)
+t=cv2.imread(T+'thread_color.png').astype(np.float32)                 # 가로 둘레 1/8, 세로 실 네 줄
+X=L+(np.arange(W)+.5)/W*(RR-L)
+S=4; tt=cv2.resize(cv2.rotate(t,cv2.ROTATE_90_CLOCKWISE),(int(4*PITCH/(RR-L)*W*S),H*S//8),interpolation=cv2.INTER_AREA)      # 네 배로 만든 뒤 줄인다
+for c,w in WRAPS:
+    i0,i1=np.searchsorted(X,(c-w/2,c+w/2)); n=(i1-i0)*S; k=tt.shape[1]; row=np.concatenate([tt]*(n//k+2),1)[:,:n]; full=np.concatenate([row]*8,0); full=cv2.resize(full,(i1-i0,H),interpolation=cv2.INTER_AREA); u=np.abs((np.arange(i0,i1)+.5)-(i0+i1)/2)/((i1-i0)/2); a[:,i0:i1]=full*(1-.35*np.clip((u-.86)/.14,0,1)[None,:,None])
+cv2.imwrite('/home/claude/work/sg/site3/tex/bamboo.jpg',np.clip(a[::-1],0,255).astype(np.uint8),[cv2.IMWRITE_JPEG_QUALITY,80]); import os; print(os.path.getsize('/home/claude/work/sg/site3/tex/bamboo.jpg')//1024,'KB')

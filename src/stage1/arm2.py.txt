@@ -1,0 +1,24 @@
+"""손바닥은 그대로 두고 아래팔 방향과 손목 각도를 정한다"""
+from base2 import *
+BACK=unit(h.G0[h.jid['forearm']][:3,3]-h.G0[h.jid['wrist']][:3,3]); RW=h.G0[h.jid['wrist']][:3,:3]
+PHOTO={'L':unit((-.40,-.91,-.12)),'R':unit((.18,-.97,.15))}   # 손목 -> 팔꿈치. 왼손은 사진 3(-.48,-.85,-.22)과 6(-.32,-.95,-.02)의 가운데, 오른손은 사진 3
+def handframe(s,q,G):
+    H=np.array(G)[:3,:3]@h.fk(q)[h.jid['wrist']][:3,:3]; return H        # wrist 회전 0인 자세 기준
+def angles_for(H,t):
+    """손목 틀 H(손목 뒤, 손 쪽)에서 아래팔이 t를 향할 때의 손목 굽힘/옆 각도"""
+    loc=RW.T@BACK
+    def dirn(a): return H@Ro.from_rotvec(np.radians([a[0],a[1],0])).as_matrix().T@loc
+    a=least_squares(lambda a:dirn(a)-t,[10.,0.],x_scale=[20,20]).x; return a,dirn
+def choose(s,H,wd=.10,dev0=0.,ext0=16.):
+    f=np.array([-1 if s=='L' else 1,1,1.]); t0=PHOTO[s]*f; loc=RW.T@BACK
+    def dirn(a): return H@Ro.from_rotvec(np.radians([a[0],a[1],0])).as_matrix().T@loc
+    fun=lambda a: np.r_[(dirn(a)-t0)/wd,(a[0]-ext0)/16.,(a[1]-dev0)/11.,3*max(0,abs(a[1])-22)/5.]
+    a=least_squares(fun,[10.,0.],x_scale=[20,20]).x; d=dirn(a); return a,d*f,np.degrees(np.arccos(np.clip(d@t0,-1,1)))
+def attach(q,G,a):
+    """손바닥 자리를 지키고 wrist 회전을 넣는다"""
+    i=h.jid['wrist']; q0=copy.deepcopy(q); q0['wrist']=[0.,0.,0.]; P0=h.fk(q0)[i].copy(); P0[:3,3]*=1000; H=np.array(G)@P0; q2=copy.deepcopy(q); q2['wrist']=[float(a[0]),float(a[1]),0.]; P2=h.fk(q2)[i].copy(); P2[:3,3]*=1000; return q2,H@np.linalg.inv(P2)
+if __name__=='__main__':
+    B=json.load(open(D+'s1/base2.json'))
+    for s in 'LR':
+        q,G=B[s]['pose'],np.array(B[s]['matrix']); H=handframe(s,q,G); f=np.array([-1 if s=='L' else 1,1,1.]); a,_=angles_for(H,PHOTO[s]*f); print(s,'사진 3 아래팔 방향 그대로면 굽힘/옆',a.round(1)); a,d,e=choose(s,H); print('  고른 각도',a.round(1),'아래팔',d.round(2),'사진과 차이',round(e,1)); q2,G2=attach(q,G,a); A=h.run(q,G,np.where(h.fam=='index')[0])[0]; C=h.run(q2,G2,np.where(h.fam=='index')[0])[0]; print('  손가락 이동',np.abs(A-C).max().round(3)); B[s]=dict(pose=q2,matrix=G2.tolist(),wrist=a.tolist())
+    json.dump(B,open(D+'s1/base2_arm.json','w'))

@@ -1,0 +1,70 @@
+"""3단계 대나무, 관 속, 실의 그림. 모두 계산으로 만든 무늬다(사진을 쓰지 않는다)
+가로 = 관을 따라(취구 쪽 끝 -> 관 끝), 세로 = 둘레. 결과: s3/tex/*.png"""
+import os, sys, cv2, numpy as np
+from tube3 import *
+O='/home/claude/work/sg/s3/tex/'; os.makedirs(O,exist_ok=True); g=np.random.default_rng(23)
+def blur(a,sy,sx):
+    """세로는 이어지게(둘레), 가로는 거울로"""
+    py=int(min(a.shape[0]-1,max(2,3*sy))); b=cv2.copyMakeBorder(a,py,py,0,0,cv2.BORDER_WRAP); b=cv2.GaussianBlur(b,(0,0),sigmaX=max(sx,.01),sigmaY=max(sy,.01),borderType=cv2.BORDER_REFLECT); return b[py:-py]
+def noise(H,W,sy,sx):
+    """세로 sy, 가로 sx 화소만 한 얼룩. 긴 쪽은 줄여서 만든 뒤 늘린다"""
+    fx=max(1,int(sx/3)); fy=max(1,int(sy/3)); h,w=-(-H//fy),-(-W//fx)+2; a=blur(g.standard_normal((h,w),dtype=np.float32),sy/fy,sx/fx); a=cv2.resize(a,(W,H),interpolation=cv2.INTER_CUBIC); return (a-a.mean())/a.std()
+def sm(x,a,b): q=np.clip((x-a)/(b-a),0,1); return q*q*(3-2*q)
+def normal(Hm,du,dv,path,png=True):
+    """높이(mm) -> 노멀(초록 = 그림 위쪽)"""
+    gx=cv2.Sobel(Hm,cv2.CV_32F,1,0,ksize=1,scale=.5,borderType=cv2.BORDER_REFLECT)/du; b=np.vstack([Hm[-1:],Hm,Hm[:1]]); gy=(b[2:]-b[:-2])*.5/dv; l=1/np.sqrt(gx*gx+gy*gy+1); n=np.stack([l,gy*l,-gx*l],2); return n
+def save_n(n,path): cv2.imwrite(path,np.clip(n*127.5+128,0,255).astype(np.uint8),[cv2.IMWRITE_PNG_COMPRESSION,6])
+def bamboo(W=8192,H=2048):
+    X=(L+(np.arange(W,dtype=np.float32)+.5)/W*(RR-L)); T=((np.arange(H,dtype=np.float32)+.5)/H*TAU-np.pi); R=base(X).astype(np.float32); du=(RR-L)/W; dv=(TAU*np.maximum(R,6)/H).astype(np.float32)[None]; k=W/8192
+    A=.52*noise(H,W,1.1*k,380*k)+.45*noise(H,W,2.8*k,900*k)+.42*noise(H,W,10*k,1500*k)+.18*noise(H,W,.6*k,90*k); A/=A.std(); Bm=.6*noise(H,W,70*k,420*k)+.5*noise(H,W,190*k,900*k)+.35*noise(H,W,24*k,160*k); Bm/=Bm.std()
+    d1=noise(H,W,.9*k,260*k); dark=sm(d1,1.35,2.9); lite=sm(-d1,1.5,3.); pit=sm(noise(H,W,1.*k,5*k),3.05,3.9)       # 짙은 섬유, 옅은 섬유, 숨구멍
+    C=np.empty((H,W,3),np.float32); b0=(204,163,101); aA=(8.5,9.,8.4); aB=(8.,9.5,10.5)
+    for c in range(3): C[...,c]=b0[c]+aA[c]*A+aB[c]*Bm
+    f=1-.17*dark+.07*lite-.30*pit; hgt=.0055*A-.011*dark+.005*lite-.02*pit; rough=.335+.022*noise(H,W,30*k,120*k)+.02*np.clip(Bm,-2,2)+.10*dark+.2*pit; occ=np.ones((H,W),np.float32)
+    stain=noise(H,W,60*k,60*k); fine=noise(H,W,2.2*k,1.6*k); teeth=.55*noise(H,W,1.6*k,14*k)+.85*noise(H,W,13*k,14*k)
+    # 뿌리 쪽은 짙다
+    f*=1-.20*sm(-X,40,84)[None]*(1+.25*stain)
+    # 마디
+    TT=T[:,None]
+    for c,a,q in NODES+ROOT:
+        root=(c,a,q) in ROOT; i0,i1=np.searchsorted(X,(c-14,c+16)); d=X[None,i0:i1]-(c+(1.4 if root else 1.)*wob(q,TT).astype(np.float32)); t=teeth[:,i0:i1]; s=stain[:,i0:i1]; v=a*(1+.17*np.clip(t,-2,2)); e=lambda m,w:np.exp(-((d-m)/w)**2)
+        line=(.50*e(-1.52,.19)+.44*e(-.60,.22)+.24*e(.10,.60)) if not root else (.40*e(-.75,.28)+.42*e(.75,.32)); halo=.10*np.exp(-np.abs(d+.3)/3.2)+.10*sm(s,.2,1.8)*np.exp(-np.abs(d-2.5)/4.5); f[:,i0:i1]*=np.clip(1-line*np.clip(v,.5,1.35),.24,1)*(1-halo)
+        top=e(-1.1,.22)*(0 if root else 1); C[:,i0:i1]=C[:,i0:i1]*(1-.45*top[...,None])+np.float32((150,112,68))*(.45*top[...,None]); hgt[:,i0:i1]+=.030*np.clip(t,-2.5,2.5)*e(-.9,.9)-.03*line; rough[:,i0:i1]+=.26*np.clip(line,0,.8)+.10*e(-1.,1.2); occ[:,i0:i1]*=1-.30*(e(-.35,.5) if not root else e(.8,.5))
+    # 쌍골 홈: 결이 거칠고 조금 짙다
+    gr=groove(X[None],TT.astype(np.float64)[::4]).astype(np.float32); gr=cv2.resize(gr,(W,H),interpolation=cv2.INTER_LINEAR); m=sm(-gr,.03,.35); f*=1-.13*m-.05*m*np.clip(A,-1.5,1.5); rough+=.12*m; occ*=1-.12*m
+    # 뿌리 자국: 마디를 따라 늘어선 점
+    dots=np.zeros((H,W),np.float32)
+    for c,a,q in ROOT:
+        for j in range(26):
+            th=(j+g.uniform(-.2,.2))/26*TAU-np.pi; xc=c-.1+1.4*float(wob(q,np.array([th]))[0])+g.uniform(-.5,.5); rr=g.uniform(.62,1.05); i=int((xc-L)/du); r0=int((th+np.pi)/TAU*H); w=int(2.2/du); hh=int(2.2/(TAU*float(base(xc))/H)); ys=np.arange(r0-hh,r0+hh+1)%H; xs=np.arange(max(0,i-w),min(W,i+w+1)); yy=(np.arange(-hh,hh+1)*TAU*float(base(xc))/H)[:,None]; p=np.hypot((xs-i)*du,yy)/rr; ring=np.exp(-((p-1)/.28)**2); core=sm(-p,-.95,-.2); f[np.ix_(ys,xs)]*=1-.45*ring-.18*core; dots[np.ix_(ys,xs)]=np.maximum(dots[np.ix_(ys,xs)],.34*sm(-p,-1.35,-.7)-.16*core); rough[np.ix_(ys,xs)]+=.2*np.clip(ring+core,0,1)
+    # 취구 둘레는 껍질을 깎아 결이 드러난다
+    xx=X[None]; zz=(R[None]*np.sin(TT)).astype(np.float32); near=(np.abs(TT)<np.pi/2); q=np.hypot(xx/18.5,zz/8.6)+.05*noise(H,W,22*k,60*k); m=(1-sm(q,.86,1.03))*near; C=C*(1-.55*m[...,None])+np.float32((219,181,121))*(.55*m[...,None]); C+=(m*A*7)[...,None]; f*=1+m*(.17*dark-.02); rough+=.17*m; hgt+=m*.008*A
+    # 구멍 가장자리: 손때와 그은 자국
+    for i,(c,a,b) in enumerate(holes()):
+        i0,i1=np.searchsorted(X,(c-a-9,c+a+9)); z=zz[:,i0:i1]; x=xx[:,i0:i1]-c; rho=np.hypot(x/a,z/b); e=(rho-1)*np.where(rho>1e-3,np.hypot(x,z)/np.maximum(rho,1e-3),a); e=np.where(near,e,99); f[:,i0:i1]*=1-.42*np.exp(-np.maximum(e+.05,0)/.30)*(1+.2*np.clip(teeth[:,i0:i1],-1.5,1.5)); f[:,i0:i1]*=1-.05*np.exp(-(np.maximum(e,0)/3.5)**2); rough[:,i0:i1]-=.05*np.exp(-(np.maximum(e,0)/5)**2); occ[:,i0:i1]*=1-.35*np.exp(-np.maximum(e,0)/.35)
+    # 실 감개 둘레
+    for c,w in WRAPS: e=np.maximum(np.abs(X-c)-w/2,0); f*=(1-.32*np.exp(-(e/.45)**2)-.07*np.exp(-e/2.5))[None]; occ*=(1-.5*np.exp(-(e/.6)**2))[None]
+    e=RR-X; f*=(1-.18*np.exp(-e/.8))[None]
+    C*=f[...,None]; C+=(1.4*fine)[...,None]; cv2.imwrite(O+'bamboo_color.png',np.clip(C[...,::-1],0,255).astype(np.uint8),[cv2.IMWRITE_PNG_COMPRESSION,6]); cv2.imwrite(O+'bamboo_orm.png',np.stack([0*occ,np.clip(rough,.18,.92)*255,np.clip(occ,0,1)*255],2).astype(np.uint8),[cv2.IMWRITE_PNG_COMPRESSION,6])
+    del C,f,rough,occ; h=hgt+dots; save_n(normal(h,du,dv,None),O+'bamboo_normal.png')
+    big=ridge(X[None],TT[::2].astype(np.float64)).astype(np.float32); big=cv2.resize(big,(W,H),interpolation=cv2.INTER_LINEAR)+gr; n=normal(h+big,du,dv,None); n=cv2.resize(n,(W//2,H//2),interpolation=cv2.INTER_AREA); n/=np.linalg.norm(n,axis=2,keepdims=True); save_n(n,O+'bamboo_normal_web.png'); print('대나무',W,H)
+def inner(N=1024):
+    """위 1/4: 자른 면의 관다발(가로 = 둘레, 세로 = 관 속 -> 겉), 다음 1/4: 관 속, 아래 왼쪽: 취구 쪽 자른 면"""
+    C=np.zeros((N,N,3),np.float32); h=np.zeros((N,N),np.float32); r=np.full((N,N),.72,np.float32); q=N//4; base_=np.float32((196,152,96)); v=(np.arange(q)+.5)/q
+    D=np.zeros((q,N),np.float32)
+    for _ in range(5200):
+        p=g.beta(1.6,1.); y=int(p*(q-1)); x=int(g.uniform(0,N)); s=2.6*(1.25-p*.75); cv2.ellipse(D,(x,y),(max(1,int(s*.8)),max(1,int(s*1.15))),0,0,360,float(g.uniform(.5,1)),-1,cv2.LINE_AA)
+    D=blur(D,.7,.7); C[:q]=base_*(1-.27*D[...,None])*(1+.05*noise(q,N,20,40)[...,None]); C[:q]*=(1-.30*np.exp(-(1-v)/.05)-.12*np.exp(-v/.12))[:,None,None]; h[:q]=-.02*D
+    A=noise(q,N,1.2,60)+.6*noise(q,N,5,160); C[q:2*q]=np.float32((128,84,50))*(1+.09*A[...,None]); h[q:2*q]=.01*A; r[q:2*q]=.62
+    # 취구 쪽 끝
+    y,x=np.mgrid[0:N//2,0:N//2]; x=(x+.5)/(N/4)-1; y=(y+.5)/(N/4)-1; p=np.hypot(x,y)/.94; a=np.arctan2(y,x); E=np.zeros((N//2,N//2),np.float32)
+    for _ in range(5200):
+        u=np.sqrt(g.uniform(0,1)); th=g.uniform(0,TAU); s=1.5+1.3*(1-u); cv2.circle(E,(int(N/4*(1+.94*u*np.cos(th))),int(N/4*(1+.94*u*np.sin(th)))),max(1,int(s*g.uniform(.6,1.1))),float(g.uniform(.4,1)),-1,cv2.LINE_AA)
+    E=cv2.GaussianBlur(E,(0,0),.7); ring=1-.22*np.exp(-((p-.99)/.05)**2)-.08*np.sin(p*26+2*np.sin(a*3))*sm(p,.2,.6); D2=np.float32((186,146,96))*(ring*(1-.26*E)*(1+.05*noise(N//2,N//2,30,30)))[...,None]; C[N//2:,:N//2]=D2; h[N//2:,:N//2]=-.02*E; C[N//2:,N//2:]=np.float32((96,60,36))
+    cv2.imwrite(O+'inner_color.png',np.clip(C[...,::-1],0,255).astype(np.uint8)); save_n(normal(h,.045,.045,None),O+'inner_normal.png'); cv2.imwrite(O+'inner_orm.png',np.stack([0*r,r*255,np.full_like(r,255)],2).astype(np.uint8)); print('관 속')
+def thread(W=1024,H=256):
+    """실 네 줄(세로), 둘레 1/8(가로). 꼬인 실 가닥"""
+    u=(np.arange(W)+.5)/W; v=((np.arange(H)+.5)/H*4)[:,None]; f=v%1-.5; prof=np.sqrt(np.maximum(1-(f/.504)**2,0)); wrap=np.arcsin(np.clip(f/.504,-1,1))/np.pi; ply=np.abs(np.sin(np.pi*(24*u[None]+1.05*wrap+.37*np.floor(v)*3))); ply=ply**.6; fz=noise(H,W,1.,5.); fuzz=noise(H,W,.7,2.5)
+    C=np.float32((230,204,160))*((.58+.42*prof)*(.74+.26*ply)*(1+.045*fz+.03*fuzz)*(1+.05*np.sin(TAU*u*1.+np.floor(v)*2.1)))[...,None].astype(np.float32); h=.030*ply+.004*fuzz; du=10.3/W; dv=PITCH*4/H; occ=np.clip(.45+.55*prof,0,1)*(.8+.2*ply); cv2.imwrite(O+'thread_color.png',np.clip(C[...,::-1],0,255).astype(np.uint8)); cv2.imwrite(O+'thread_orm.png',np.stack([0*occ,np.full_like(occ,.74*255),occ*255],2).astype(np.uint8))
+    h=h.astype(np.float32); save_n(normal(h,du,dv,None),O+'thread_normal.png'); save_n(normal(h+(.262*prof).astype(np.float32),du,dv,None),O+'thread_normal_web.png'); print('실')
+if __name__=='__main__': bamboo(); inner(); thread(); [print(f,os.path.getsize(O+f)//1024,'KB') for f in sorted(os.listdir(O))]

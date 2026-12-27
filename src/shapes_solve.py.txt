@@ -1,0 +1,32 @@
+"""기준 자세(모두 막음)에서 손바닥과 엄지를 고정하고, 여는 손가락만 든다"""
+import json, copy, time
+from solve import *
+from check import measure
+h=SG(); LIFT=13.
+SH={'L':['111','110','101','100','011','001','000'],'R':['111','110','101','100','001','000']}
+NUM={'L':dict(index=1,middle=2,ring=3),'R':dict(index=4,middle=5,ring=6)}
+def lift(s,base,G,pat):
+    w=World(1 if s=='R' else -1); up=[f for f,c in zip(('index','middle','ring'),pat) if c=='0']; q0=copy.deepcopy(base)
+    if not up: return q0
+    var=[(J(f,k),a) for f in up for k,a in ((1,0),(1,1),(2,0),(3,0))]; v0=np.array([get(q0,b,a) for b,a in var]); G=np.array(G)
+    def pose(v):
+        q=copy.deepcopy(q0)
+        for (b,a),x in zip(var,v): q[b][a]=float(x)
+        return q
+    F0=h.fk(q0); ref={f:h.joint(J(f,3),F0,G,h.contacts[f+'-finger-pad']['position']) for f in up}
+    def fun(v):
+        q=pose(v); F=h.fk(q); r=[]
+        for i,f in enumerate(up):
+            p=h.joint(J(f,3),F,G,h.contacts[f+'-finger-pad']['position']); cx,d=w.hole(NUM[s][f]); r+=[(p[1]-ref[f][1]-LIFT)/.8,(p[0]-ref[f][0])/2.5,(p[2]-ref[f][2])/6.]; dv=v[4*i:4*i+4]-v0[4*i:4*i+4]; r+=[(dv[0]-16)/10,dv[1]/3,(dv[2]-4)/10,(dv[3]-3)/8]
+        B={f:h.ball(f,F,G) for f in FOUR}
+        for a,b in (('index','middle'),('middle','ring'),('ring','pinky')): (P,Ra),(Q,Rb)=B[a],B[b]; g=(np.linalg.norm(P[:,None]-Q[None],axis=2)-Ra[:,None]-Rb[None]).min(1); r+=list(np.minimum(g-.4,0)/.2)
+        r+=[1.5*(max(0,lo-get(q,b,k))+max(0,get(q,b,k)-hi)) for b,L in RANGE.items() for k,(lo,hi) in enumerate(L)]
+        return np.array(r)
+    v,c=lm(fun,v0+np.tile([16.,0,4.,3.],len(up)),np.full(len(var),.4),60); return pose(v)
+if __name__=='__main__':
+    import sys; kind=sys.argv[1]; TB.use(kind); out={}; t=time.time()
+    for s in 'LR':
+        d=json.load(open(f'../out/{kind}_{s}.json'))
+        for p in SH[s]:
+            q=lift(s,d['pose'],d['matrix'],p); m,_,_=measure(h,q,d['matrix'],1 if s=='R' else -1,{f:k for (f,k),c in zip(NUM[s].items(),p) if c=='1'}); out[f'{s}{p}']=dict(pose=q,matrix=d['matrix'],measured=m); print(s,p,{k:(f"{v['sealed']}%" if 'sealed' in v else f"열림 {v['open']}mm") for k,v in m.items() if k.endswith('공')},'겹침',m['fingers'],'관속',m['padIn'],m['otherIn'],'한계',m['limit'])
+    json.dump(out,open(f'../out/shapes_{kind}.json','w'),ensure_ascii=False); print(round(time.time()-t),'s')

@@ -1,0 +1,10 @@
+from arm2 import *
+def pick(tag,sel,out):
+    R=json.load(open(D+f's1/{tag}.json')); O={}; f=np.array([-1,1,1.])
+    for s,k in sel.items():
+        r=R[s][k]; q,G=r['pose'],np.array(r['matrix']); H=handframe(s,q,G); a,d,e=choose(s,H,wd=.07,dev0=6. if s=='L' else 0.,ext0=16. if s=='L' else 6.); q2,G2=attach(q,G,a); W=(G2@np.r_[h.fk(q2)[h.jid['wrist']][:3,3]*1000,1])[:3]*(f if s=='L' else 1)
+        X=h.run(q2,G2,np.arange(h.n))[0]*(f if s=='L' else 1); dd=TB.dist(X); pad=np.zeros(h.n,bool); pad[np.concatenate(list(h.pad.values()))]=True; o=(h.fam!='forearm')&~pad&(dd<-.02); hx=np.min([np.hypot(X[:,0]-c,X[:,2])/(dm/2) for c,dm in list(TB.HOLES.values())[:6]],axis=0); o&=hx>1.05
+        print(s,'비용',round(r['cost'],1),'손목 굽힘/옆',a.round(1),'아래팔',d.round(2),'사진 방향과 차이',round(e,1),'손목 자리',W.round(),'지문면 밖에서 닿은 살',{str(b):(int((h.bone[o]==b).sum()),round(float(-dd[o][h.bone[o]==b].min()),2),X[o][h.bone[o]==b].mean(0).round().tolist()) for b in np.unique(h.bone[o])}); O[s]=dict(pose=q2,matrix=G2.tolist(),wrist=a.tolist(),arm=d.tolist())
+    json.dump(O,open(D+f's1/{out}.json','w'))
+if __name__=='__main__':
+    pick(sys.argv[1],{'L':int(sys.argv[2]),'R':int(sys.argv[3])},sys.argv[4])

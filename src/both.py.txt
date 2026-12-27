@@ -1,0 +1,28 @@
+"""운지 15가지에서 두 손 사이 거리와, 시점마다 지공이 보이는 정도"""
+import json, sys, numpy as np
+from scipy.spatial import cKDTree
+from solve import *
+from check import inside, weld
+from quick import tube_mesh, VIEWS
+from embreex import rtcore_scene as rs
+from embreex.mesh_construction import TriangleMesh
+COMBO=['111111','111110','111101','111100','111000','110000','101000','100000','011001','011111','100001','000001','110001','000000','001000']
+def cams():
+    c={}
+    at=np.array([196.,0,0])
+    for nm,az,el in (('연주자 눈',0,48),('연주자 위',0,70),('위',0,88),('맞은편 위',180,45),('맞은편',180,18),('관 끝 쪽 위',60,40),('취구 쪽 위',-60,40),('취구 맞은편 위',-140,42),('관 끝 맞은편 위',140,42)):
+        a,e=np.radians(az),np.radians(el); c[nm]=at+900*np.array([np.sin(a)*np.cos(e),np.sin(e),np.cos(a)*np.cos(e)])
+    return c
+if __name__=='__main__':
+    kind=sys.argv[1]; TB.use(kind); h=SG(); D=json.load(open(f'../out/shapes_{kind}.json')); X={}
+    for k,d in D.items():
+        V,_=h.run(d['pose'],np.array(d['matrix']),np.arange(h.n)); X[k]=V*([-1,1,1] if k[0]=='L' else [1,1,1])
+    fl=h.fam!='forearm'; worst=99; tm=tube_mesh(); C=cams(); vis={n:[0,0] for n in C}; cov={n:[0,0] for n in C}; FL=h.F[:,::-1]
+    for c in COMBO:
+        L,R=X['L'+c[:3]],X['R'+c[3:]]; d,i=cKDTree(L[fl]).query(R[fl]); j=d.argmin(); a=h.fam[fl][i[j]],h.fam[fl][j]; il,fl2=weld(L,FL); p=inside(R[fl],L[il],fl2); worst=min(worst,d.min()); print(c,'두 손 최소 거리',round(d.min(),1),'왼손',a[0],'오른손',a[1],'파고듦',round(p,2))
+        V=np.concatenate([L,R]); F=np.concatenate([FL,h.F+len(L)]); S=rs.EmbreeScene(); TriangleMesh(S,V.astype(np.float32),F.astype(np.int32)); TriangleMesh(S,tm[0].astype(np.float32),tm[1].astype(np.int32))
+        for k in range(1,7):
+            cx,dm=TB.HOLES[k]; g=np.linspace(-.8,.8,7)*dm/2; x,z=np.meshgrid(g,g); m=np.hypot(x,z)<dm/2*.85; x,z=x[m],z[m]; P=np.c_[cx+x,TB.top(cx+x,z)+.15,z]
+            for n,e in C.items():
+                u=e-P; q=S.run((P+u/np.linalg.norm(u,axis=1,keepdims=True)*.05).astype(np.float32),(u/np.linalg.norm(u,axis=1,keepdims=True)).astype(np.float32),output=1); free=(q['primID']<0).mean(); T=vis if c[k-1]=='0' else cov; T[n][0]+=free; T[n][1]+=1
+    print('가장 가까운 값',round(worst,1)); print({n:f'{100*a/b:.0f}%' for n,(a,b) in vis.items()})

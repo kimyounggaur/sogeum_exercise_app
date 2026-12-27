@@ -1,0 +1,15 @@
+"""운지별 15개: 블렌더로 불러와 손 모양이 이름에 적힌 운지와 같은지 본다"""
+import sys,os,glob; sys.path[:0]=['/home/claude/work/sg/s3']
+from evalglb import *
+import bpy
+D=sorted(glob.glob('/home/claude/work/sg/s3/glb/운지별/*.glb')); S={k:Side(k,'master') for k in 'LR'}; J=json.load(open('/home/claude/work/sg/s3/kit/fingerings.json')); worst=0; ok=0; miss=[]
+C={}
+for k in 'LR':
+    for f in FING:
+        u=tuple(1-int(c) for c in (f[:3] if k=='L' else f[3:])); 
+        if (k,u) not in C: C[(k,u)]=cKDTree(S[k].truth(u))
+for p in D:
+    code=os.path.basename(p).split('_')[1]; bpy.ops.wm.read_factory_settings(use_empty=True); bpy.ops.import_scene.gltf(filepath=p); bpy.context.view_layer.update(); f=File(p); e=f.j['scenes'][0]['extras']['sogeum']; assert e['fingering']==code; row=[x for x in J['fingerings'] if x['fingering']==code][0]; assert row['file']==os.path.basename(p) and [n['id'] for n in e['notes']]==[n['id'] for n in J['notes'] if n['fingering']==code]
+    for k in 'LR':
+        o=[o for o in bpy.data.objects if o.type=='MESH' and o.name.startswith(k+'_Skin')][0]; v=np.empty(len(o.data.vertices)*3); o.data.vertices.foreach_get('co',v); v=v.reshape(-1,3); M=np.array(o.matrix_world); v=v@M[:3,:3].T+M[:3,3]; v=np.c_[v[:,0],v[:,2],-v[:,1]]*1000; u=tuple(1-int(c) for c in (code[:3] if k=='L' else code[3:])); d={q[1]:t.query(v)[0].max() for q,t in C.items() if q[0]==k}; worst=max(worst,d[u]); best=min(d,key=d.get); ok+=best==u; best!=u and miss.append((os.path.basename(p),k,best))
+print('운지별',len(D),'개, 블렌더에서 잰 손과 계산의 최대 차이(mm)',round(float(worst),4),'이름에 적힌 운지와 같은 손',ok,'/',2*len(D),miss)

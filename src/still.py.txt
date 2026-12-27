@@ -1,0 +1,52 @@
+"""Cycles 그림. python3 still.py 이름 왼손모양 오른손모양 시점 너비 높이 샘플"""
+import bpy, bmesh, sys, json, math, os, time, numpy as np
+sys.path.insert(0,'.')
+from mathutils import Vector, Matrix
+import tube as TB
+from solve import SG
+S=.1; HD='/home/claude/work/sg/hand/'; OUT='/home/claude/work/sg/out/'
+def reset():
+    bpy.ops.wm.read_factory_settings(use_empty=True); sc=bpy.context.scene; sc.render.engine='CYCLES'; c=sc.cycles; c.device='CPU'; c.use_denoising=True; c.max_bounces=6; c.transparent_max_bounces=8; c.use_adaptive_sampling=True; c.adaptive_threshold=.03; c.caustics_reflective=c.caustics_refractive=False; sc.render.film_transparent=True; sc.view_settings.view_transform='Standard'; sc.view_settings.exposure=.42; return sc
+def tex(n,path,cs): x=n.new('ShaderNodeTexImage'); x.image=bpy.data.images.load(path); x.image.colorspace_settings.name=cs; return x
+def skin():
+    m=bpy.data.materials.new('skin'); m.use_nodes=True; t=m.node_tree; n,l=t.nodes,t.links; b=n['Principled BSDF']; out=n['Material Output']; c=tex(n,HD+'skin-color.jpg','sRGB'); nm=tex(n,HD+'skin-normal.jpg','Non-Color'); orm=tex(n,HD+'skin-ort.jpg','Non-Color')
+    # 손톱(그림 왼쪽 위)이 잿빛으로 보이지 않게 조금 밝고 붉게
+    I=c.image; w,h=I.size; P=np.empty(w*h*4,np.float32); I.pixels.foreach_get(P); P=P.reshape(h,w,4); k=(np.clip((134-np.arange(w))/6,0,1)[None,:]*np.clip((np.arange(h)-(h-650))/6,0,1)[:,None])[...,None]; P[...,:3]=np.clip(P[...,:3]*(1-k+k*np.array((1.15,1.05,.99),np.float32)),0,1); I.pixels.foreach_set(P.ravel()); I.update()
+    l.new(c.outputs[0],b.inputs['Base Color']); q=n.new('ShaderNodeNormalMap'); q.inputs['Strength'].default_value=.9; l.new(nm.outputs[0],q.inputs['Color']); l.new(q.outputs[0],b.inputs['Normal']); s=n.new('ShaderNodeSeparateColor'); l.new(orm.outputs[0],s.inputs[0]); r=n.new('ShaderNodeMapRange'); r.inputs['To Min'].default_value=.30; r.inputs['To Max'].default_value=.72; l.new(s.outputs[1],r.inputs[0]); l.new(r.outputs[0],b.inputs['Roughness'])
+    b.inputs['Subsurface Weight'].default_value=.30; b.inputs['Subsurface Radius'].default_value=(1.,.32,.16); b.inputs['Subsurface Scale'].default_value=.30; b.inputs['Specular IOR Level'].default_value=.42
+    a=n.new('ShaderNodeAttribute'); a.attribute_name='fade'; tr=n.new('ShaderNodeBsdfTransparent'); mx=n.new('ShaderNodeMixShader'); l.new(a.outputs['Fac'],mx.inputs[0]); l.new(tr.outputs[0],mx.inputs[1]); l.new(b.outputs[0],mx.inputs[2]); l.new(mx.outputs[0],out.inputs[0]); return m
+def mesh(name,V,F,uv=None,mats=(),idx=None,weld=2e-4):
+    me=bpy.data.meshes.new(name); me.vertices.add(len(V)); me.vertices.foreach_set('co',(np.asarray(V)*S).astype(np.float32).ravel()); me.loops.add(F.size); me.loops.foreach_set('vertex_index',F.ravel().astype(np.int32)); me.polygons.add(len(F)); me.polygons.foreach_set('loop_start',np.arange(0,F.size,3,dtype=np.int32)); me.update(calc_edges=True)
+    if uv is not None: u=me.uv_layers.new(name='UVMap'); u.data.foreach_set('uv',uv.astype(np.float32).ravel())
+    [me.materials.append(m) for m in mats]
+    if idx is not None: me.polygons.foreach_set('material_index',idx.astype(np.int32))
+    o=bpy.data.objects.new(name,me); bpy.context.collection.objects.link(o); return o
+def join(o,dist): me=o.data; bm=bmesh.new(); bm.from_mesh(me); bmesh.ops.remove_doubles(bm,verts=bm.verts,dist=dist); bm.to_mesh(me); bm.free(); me.shade_smooth()
+def hand(h,d,side,m,fade=(58,98)):
+    V,_=h.run(d['pose'],np.array(d['matrix']),np.arange(h.n)); F=h.F
+    if side=='L': V=V*[-1,1,1]; F=F[:,::-1]
+    uv=h.UV/65535. if h.UV.max()>1.5 else h.UV; q=uv[F.ravel()].copy(); q[:,1]=1-q[:,1]; o=mesh('hand'+side,V,F,q,(m,)); w=h.G0[h.jid['wrist']][:3,3]; f=h.G0[h.jid['forearm']][:3,3]; s=((h.rest-w)@((f-w)/np.linalg.norm(f-w)))*1000; a=o.data.attributes.new('fade','FLOAT','POINT'); t=np.clip((fade[1]-s)/(fade[1]-fade[0]),0,1); a.data.foreach_set('value',(t*t*(3-2*t)).astype(np.float32)); join(o,2e-4); return o
+def bamboo():
+    m=bpy.data.materials.new('bamboo'); m.use_nodes=True; n,l=m.node_tree.nodes,m.node_tree.links; b=n['Principled BSDF']; c=tex(n,OUT+'bamboo_hi.jpg','sRGB'); c.extension='REPEAT'; l.new(c.outputs[0],b.inputs['Base Color']); b.inputs['Roughness'].default_value=.36; b.inputs['Coat Weight'].default_value=.18; b.inputs['Coat Roughness'].default_value=.22; bw=n.new('ShaderNodeRGBToBW'); l.new(c.outputs[0],bw.inputs[0]); bp=n.new('ShaderNodeBump'); bp.inputs['Strength'].default_value=.22; bp.inputs['Distance'].default_value=.02; l.new(bw.outputs[0],bp.inputs['Height']); l.new(bp.outputs[0],b.inputs['Normal']); i=bpy.data.materials.new('inside'); i.use_nodes=True; q=i.node_tree.nodes['Principled BSDF']; q.inputs['Base Color'].default_value=(.105,.055,.028,1); q.inputs['Roughness'].default_value=.7; return m,i
+def tube(kind='trad'):
+    z=np.load(OUT+f'tube_{kind}_hi.npz'); V,F,o=z['V'],z['F'],z['outer']; C=V[F]; v=(np.arctan2(C[...,2],C[...,1])/(2*np.pi)+.5)%1; v=np.where((v.max(1,keepdims=True)-v.min(1,keepdims=True)>.5)&(v<.5),v+1,v); u=(C[...,0]-TB.LEFT_END)/(TB.RIGHT_END-TB.LEFT_END); b=mesh('tube',V,F,np.stack([u,v],-1).reshape(-1,2),bamboo(),(~o).astype(int)); b.data.shade_smooth()
+    bpy.context.view_layer.objects.active=b; b.select_set(True); bpy.ops.object.shade_smooth_by_angle(angle=math.radians(40)); b.select_set(False)
+    # 실 감개
+    t=bpy.data.materials.new('thread'); t.use_nodes=True; p=t.node_tree.nodes['Principled BSDF']; p.inputs['Base Color'].default_value=(.66,.57,.42,1); p.inputs['Roughness'].default_value=.62
+    for c,w in ((-23.6,8.4),(53.4,8.9),(141.3,8.4),(254,8.9),(343.8,8.5)):
+        x=np.linspace(c-w/2,c+w/2,121); e=np.minimum(1,np.minimum(x-(c-w/2),(c+w/2)-x)/.3); r=TB.radius(x)+.02+(.30+.16*np.abs(np.sin(np.pi*(x-c)/.82)))*np.sqrt(e); n=128; a=np.linspace(0,2*np.pi,n,endpoint=False); W=np.stack([np.repeat(x,n),np.outer(r,np.cos(a)).ravel(),np.outer(r,np.sin(a)).ravel()],1); i=np.arange(len(x)-1)[:,None]*n; j=np.arange(n)[None]; k=(j+1)%n; A,B,D,E=(i+j).ravel(),(i+k).ravel(),(i+n+k).ravel(),(i+n+j).ravel(); g=mesh('thread',W,np.r_[np.c_[A,D,B],np.c_[A,E,D]],None,(t,)); g.data.shade_smooth()
+def area(loc,to,size,power,color=(1,1,1)): d=bpy.data.lights.new('a','AREA'); d.size=size*S; d.energy=power; d.color=color; o=bpy.data.objects.new('a',d); o.location=Vector(loc)*S; o.rotation_euler=(Vector(to)*S-o.location).to_track_quat('-Z','Y').to_euler(); bpy.context.collection.objects.link(o)
+def world():
+    w=bpy.data.worlds.new('w'); bpy.context.scene.world=w; w.use_nodes=True; n,l=w.node_tree.nodes,w.node_tree.links; t=n.new('ShaderNodeTexCoord'); s=n.new('ShaderNodeSeparateXYZ'); r=n.new('ShaderNodeValToRGB'); m=n.new('ShaderNodeMapRange'); m.inputs['From Min'].default_value=-1; l.new(t.outputs['Generated'],s.inputs[0]); l.new(s.outputs[1],m.inputs[0]); l.new(m.outputs[0],r.inputs[0]); c=r.color_ramp; c.elements[0].color=(.17,.155,.14,1); c.elements[1].color=(.90,.94,1.,1); e=c.elements.new(.5); e.color=(.40,.41,.42,1); l.new(r.outputs[0],n['Background'].inputs[0]); n['Background'].inputs[1].default_value=.78
+VIEW=dict(hero=dict(az=30,el=32,at=(196,-26,12),dist=1150,width=330),p6=dict(az=-12,el=26,at=(158,-12,0),dist=1000,width=200),p7=dict(az=8,el=46,at=(240,-12,22),dist=1000,width=190),front=dict(az=180,el=12,at=(196,-40,0),dist=1150,width=330),end=dict(az=58,el=36,at=(196,-10,0),dist=1150,width=240),eye=dict(az=0,el=52,at=(196,-14,14),dist=1100,width=270))
+def camera(v,w,h):
+    a,e=math.radians(v['az']),math.radians(v['el']); d=Vector((math.sin(a)*math.cos(e),math.sin(e),math.cos(a)*math.cos(e))); c=bpy.data.cameras.new('c'); c.sensor_fit='HORIZONTAL'; c.angle=2*math.atan(v['width']/2/v['dist']); c.clip_end=1000; o=bpy.data.objects.new('c',c); t=Vector(v['at'])*S; f=-d; r=f.cross(Vector((0,1,0))).normalized(); u=r.cross(f); p=t+d*v['dist']*S; o.matrix_world=Matrix(((r.x,u.x,-f.x,p.x),(r.y,u.y,-f.y,p.y),(r.z,u.z,-f.z,p.z),(0,0,0,1))); bpy.context.collection.objects.link(o); s=bpy.context.scene; s.camera=o; s.render.resolution_x,s.render.resolution_y=w,h; at=np.array(v['at']); L=lambda x,y,z: tuple(at+np.array(r)*x+np.array(u)*y+np.array(d)*z); area(L(-360,430,330),at,240,300,(1,.965,.92)); area(L(460,170,140),at,220,120,(.90,.95,1)); area(L(40,-80,640),at,420,120); area(L(100,420,-420),at,300,170)
+def render(path,spp): s=bpy.context.scene; s.cycles.samples=spp; s.render.image_settings.file_format='PNG'; s.render.image_settings.color_mode='RGBA'; s.render.filepath=path; t=time.time(); bpy.ops.render.render(write_still=True); print(os.path.basename(path),round(time.time()-t),'s',flush=True)
+def scene(L,R):
+    reset(); world(); h=SG('../hand/web'); D=json.load(open(OUT+'arms_trad.json')); m=skin(); hand(h,D['L'+L],'L',m); hand(h,D['R'+R],'R',m); tube()
+if __name__=='__main__':
+    name,L,R,views,w,h,spp=sys.argv[1:8]; scene(L,R)
+    for v in views.split(','):
+        for o in list(bpy.data.objects):
+            if o.type in ('CAMERA','LIGHT'): bpy.data.objects.remove(o)
+        camera(VIEW[v],int(w),int(h)); render(f'{OUT}{name}_{v}.png',int(spp))

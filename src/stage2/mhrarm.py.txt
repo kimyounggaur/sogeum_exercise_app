@@ -1,0 +1,13 @@
+"""MHR(LOD1, Apache-2.0)의 오른팔을 꺼내 공용 손의 틀로 옮긴다. 길이 mm"""
+import sys, os; sys.path[:0]=["/home/claude/work/sg/src","/home/claude/work/sg/s1"]; os.chdir("/home/claude/work/sg/src")
+import numpy as np
+from scipy.spatial import cKDTree
+from scipy.spatial.transform import Rotation as Ro
+from solve import SG
+M='/home/claude/work/sg/s2/mhr/assets/'
+def load():
+    r=np.load(M+'rig.npz'); l=np.load(M+'lod1.npz'); n=list(r['joint_names']); V=l['base_shape'].astype(float)*10; F=l['faces']; J=l['skin_indices']; W=l['skin_weights'].astype(float)
+    # 역바인드(위치 3, 사원수 4, 배율 1) -> 관절 자리
+    ib=r['inverse_bind_pose'].astype(float); R=Ro.from_quat(ib[:,3:7]).as_matrix(); s=ib[:,7]; C=np.einsum('nji,nj->ni',R,-ib[:,:3]/s[:,None])*10; return n,V,F,J,W,C,r
+if __name__=='__main__':
+    n,V,F,J,W,C,r=load(); a=[i for i,k in enumerate(n) if k.startswith('r_') and any(q in k for q in ('arm','wrist','elbow','clav','index','thumb','middle','ring','pinky'))]; print([(n[i],C[i].round(0).tolist()) for i in a]); print(V.min(0),V.max(0))

@@ -1,0 +1,37 @@
+"""화면이 그린 손과 계산한 손을 견주고, 단추를 모두 눌러 본다"""
+import os; os.environ['SG_HAND']='hand2'
+import sys, os, glob, http.server, threading, json, numpy as np
+sys.path[:0]=['/home/claude/work/sg/s1','/home/claude/work/sg/src']
+from state import Body, TB, D
+import itertools
+from playwright.sync_api import sync_playwright
+os.chdir('/home/claude/work/sg/site2')
+class Q(http.server.SimpleHTTPRequestHandler):
+    def log_message(s,*a): pass
+srv=http.server.ThreadingHTTPServer(('127.0.0.1',0),Q); threading.Thread(target=srv.serve_forever,daemon=True).start(); U=f'http://127.0.0.1:{srv.server_port}/index.html'; exe=glob.glob('/opt/pw-browsers/chromium-1243/chrome-linux*/chrome')[0]
+b=Body('light','shapes2_trad'); bad=[]
+with sync_playwright() as p:
+    br=p.chromium.launch(executable_path=exe,args=['--use-angle=swiftshader','--enable-webgl','--ignore-gpu-blocklist','--enable-unsafe-swiftshader','--no-sandbox']); cx=br.new_context(viewport=dict(width=1200,height=900),permissions=['clipboard-read','clipboard-write']); pg=cx.new_page(); pg.on('console',lambda m:bad.append(m.text[:200]) if m.type=='error' and 'Failed to load' not in m.text else None); pg.on('pageerror',lambda e:bad.append('오류 '+str(e)[:300])); pg.on('response',lambda r:bad.append(f'{r.status} {r.url}') if r.status>=400 and 'favicon' not in r.url else None); pg.route('**/fonts.g*/**',lambda r:r.abort()); pg.goto(U); pg.wait_for_function('window.__sg',timeout=90000)
+    def state(goal,alt=(0,0,0),lift=1.):
+        pg.evaluate('([g,a,l])=>{const s=__sg.st; s.goal=g; s.alt=a; s.lift=l;}',[list(goal),list(alt),lift]); pg.wait_for_function('()=>{const s=__sg.st; return s.goal.every((v,i)=>v===s.at[i])&&s.alt.every((v,i)=>v===s.altAt[i])&&s.lift===s.liftAt}',timeout=60000); pg.wait_for_timeout(700)
+    def get(kind,s): return np.array(pg.evaluate(f'Array.from(__sg.set.{kind}.{s}.geometry.attributes.position.array)'),float).reshape(-1,3)*100
+    worst=0
+    for kind,key in (('trad','hyang'),('pvc','edu')):
+        pg.click(f'[data-k={key}]'); TB.use(kind); b.D=json.load(open(D+f's1/shapes2_{kind}.json'))
+        for g,a,l in (((1,1,1,1,1,1),(0,0,0),1),((0,1,1,0,0,1),(0,0,0),1),((0,0,0,0,0,0),(0,0,0),1),((1,1,1,1,1,1),(1,1,1),1),((1,0,1,1,0,1),(0,0,1),20/13),((1,1,0,1,1,0),(0,0,0),8/13)):
+            state(g,a,l); e=[]
+            for s,(i,vs) in dict(L=(0,[v for v,on in (('thumbB',a[0]),('pinkyB',a[1])) if on]),R=(3,['pinkyB'] if a[2] else [])).items():
+                want=b.full(s,[(1-x)*l for x in g[i:i+3]],tuple(vs))[b.S.inv]; e.append(float(np.linalg.norm(get(kind,s)-want,axis=1).max()))
+            print(kind,g,a,round(l,2),'화면과 계산의 최대 차이 mm',np.round(e,2)); worst=max(worst,max(e))
+    print('가장 큰 차이',round(worst,2)); state((1,1,1,1,1,1))
+    for k in ('hyang','dang','edu'):
+        pg.click(f'[data-k={k}]'); n=pg.locator('[data-n]').count(); names=[]
+        for i in range(n): pg.locator('[data-n]').nth(i).click(); names.append(pg.inner_text('#nname')); ok=pg.locator('[data-n]').nth(i).get_attribute('aria-pressed'); assert ok=='true'
+        print(k,n,'음',' '.join(names))
+    for v in range(7): pg.locator('[data-v]').nth(v).click()
+    for sel in ('#ghost','#num','#play'): pg.click(sel); pg.wait_for_timeout(300); pg.click(sel)
+    pg.click('#startask'); 
+    for q in range(6):
+        o=pg.locator('#aopts [data-o]'); [o.nth(i).click() for i in range(o.count())]; o.nth(q%o.count()).click(); (pg.fill('#anote','시험 메모') if q==2 else None); pg.click('#anext')
+    print(pg.input_value('#atext')); print(pg.inner_text('#anum')); pg.click('#acopy'); pg.wait_for_timeout(200); print(pg.inner_text('#adone'),'| 복사된 글이 같은가',pg.evaluate('navigator.clipboard.readText()')==pg.input_value('#atext')); pg.reload(); pg.wait_for_function('window.__sg',timeout=90000); pg.click('#startask'); print('다시 열어도 답이 남는가',pg.get_attribute('#aopts [data-o="0"]','aria-checked')); pg.click('#aback'); print('돌아가기',pg.inner_text('#nname'),pg.is_visible('#lists')); br.close()
+print('문제',bad)

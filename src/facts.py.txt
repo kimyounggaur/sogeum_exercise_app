@@ -1,0 +1,30 @@
+"""구상 화면과 문서에 적을 값을 한 번에 잰다"""
+import json, numpy as np
+from solve import *
+from check import measure
+from both import COMBO
+from quick import tube_mesh
+from scipy.spatial import cKDTree
+from embreex import rtcore_scene as rs
+from embreex.mesh_construction import TriangleMesh
+h=SG(); out={}
+VW={'비스듬히 30/32':(30,32),'비스듬히 45/34':(45,34),'비스듬히 58/36':(58,36),'맞은편 180/16':(180,16),'맞은편 비스듬히 140/34':(140,34),'연주자 눈 0/50':(0,50),'위 0/80':(0,80)}
+for kind in ('trad','pvc'):
+    TB.use(kind); D=json.load(open(f'../out/arms_{kind}.json')); N={'L':dict(index=1,middle=2,ring=3),'R':dict(index=4,middle=5,ring=6)}; seal=[];ring=[];deep=[];opn=[];fin=[];oth=[];lim=[];pad=[];X={}
+    for k,d in D.items():
+        m,V,F=measure(h,d['pose'],d['matrix'],1 if k[0]=='R' else -1,{f:n for (f,n),c in zip(N[k[0]].items(),k[1:]) if c=='1'}); X[k]=V
+        for q,v in m.items():
+            if q.endswith('공'):
+                if 'sealed' in v: seal.append(v['sealed']); deep.append(v['deepest']); ring.append(v['worstGap'])
+                else: opn.append(v['open'])
+        fin.append(m['fingers']); oth.append(m['otherIn']); lim.append(m['limit']); pad.append(m['padIn'])
+    fl=h.fam!='forearm'; gap=min(cKDTree(X['L'+c[:3]][fl]).query(X['R'+c[3:]][fl])[0].min() for c in COMBO); tm=tube_mesh(); vis={}
+    for n,(az,el) in VW.items():
+        a,e=np.radians(az),np.radians(el); eye=np.array([196.,-10,0])+900*np.array([np.sin(a)*np.cos(e),np.sin(e),np.cos(a)*np.cos(e)]); s=[0,0]; w=[]
+        for c in COMBO:
+            L,R=X['L'+c[:3]],X['R'+c[3:]]; V=np.concatenate([L,R]); F=np.concatenate([h.F[:,::-1],h.F+len(L)]); S=rs.EmbreeScene(); TriangleMesh(S,V.astype(np.float32),F.astype(np.int32)); TriangleMesh(S,tm[0].astype(np.float32),tm[1].astype(np.int32))
+            for k in range(1,7):
+                if c[k-1]=='0':
+                    cx,dm=TB.HOLES[k]; g=np.linspace(-.8,.8,9)*dm/2; x,z=np.meshgrid(g,g); m=np.hypot(x,z)<dm/2*.85; P=np.c_[cx+x[m],TB.top(cx+x[m],z[m])+.15,z[m]]; u=eye-P; u/=np.linalg.norm(u,axis=1,keepdims=True); f=(S.run((P+u*.05).astype(np.float32),u.astype(np.float32),output=1)['primID']<0).mean(); s[0]+=f; s[1]+=1; w.append(f)
+        vis[n]=f'{100*s[0]/s[1]:.0f}% (가장 나쁜 지공 {100*min(w):.0f}%)'
+    print(kind,dict(밀폐최저=min(seal),테두리틈최대=max(ring),눌림최대=max(deep),지문면눌림=max(pad),연손가락최소=min(opn),연손가락최대=max(opn),손가락겹침=max(fin),그밖의살=max(oth),한계초과=max(lim),두손=round(float(gap),1),손목={k:D[k]['wrist'] for k in('L111','R111')})); print(vis)

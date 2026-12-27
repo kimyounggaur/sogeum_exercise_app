@@ -1,0 +1,10 @@
+import numpy as np, sys
+from handmodel import *
+h=Hand('../hand/light','../hand/master_hand_spec.json')
+G=h.fk({}); V=h.skin({})*1000
+print('bbox', V.min(0).round(1), V.max(0).round(1))
+for i,n in enumerate(h.names): print(i,n,h.names[h.parent[i]] if h.parent[i]>=0 else '-', (G[i][:3,3]*1000).round(1), 'axes X',G[i][:3,0].round(2),'n', (h.top==i).sum())
+for f in ('index','middle','ring','pinky'):
+    j=h.jid[f'{f}-finger-phalanx-distal']; m=np.where(h.top==j)[0]; A=G[j]; q=(V[m]/1000-A[:3,3])@A[:3,:3]*1000
+    print(f,'distal local x',q[:,0].min().round(1),q[:,0].max().round(1),'y',q[:,1].min().round(1),q[:,1].max().round(1),'z',q[:,2].min().round(1),q[:,2].max().round(1), h.contacts[f'{f}-finger-pad']['position'], h.contacts[f'{f}-finger-fingertip']['position'])
+for n in ('relax','flat','trumpet-000','clarinet','ocarina','point'): print(n, {k:[round(x) for x in v] for k,v in h.spec['poses'][n].items()})

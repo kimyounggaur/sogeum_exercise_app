@@ -1,0 +1,5 @@
+// 고운 겉면을 앱용으로 줄인다. node simplify.mjs 폴더 목표삼각형 노멀무게 눌림무게
+import { MeshoptSimplifier as S } from 'meshoptimizer'; import fs from 'node:fs';
+const [, , d, n, wn, wr] = process.argv; await S.ready; S.useExperimentalFeatures = true; const f = (k, T) => { const b = fs.readFileSync(`${d}/${k}`); return new T(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)); };
+const I = f('i.bin', Uint32Array), P = f('p.bin', Float32Array), A = f('a.bin', Float32Array), k = A.length / (P.length / 3), W = Array.from({ length: k }, (_, i) => (i < 3 ? +wn : +wr)), lock = fs.existsSync(`${d}/l.bin`) ? f('l.bin', Uint8Array) : null;
+const [out, err] = S.simplifyWithAttributes(I, P, 3, A, k, W, lock, Math.floor(+n) * 3, 1, ['LockBorder']); fs.writeFileSync(`${d}/o.bin`, Buffer.from(out.buffer, out.byteOffset, out.byteLength)); console.log('삼각형', I.length / 3, '->', out.length / 3, '오차(크기 비)', err.toExponential(2), 'mm', (err * S.getScale(P, 3)).toFixed(3));

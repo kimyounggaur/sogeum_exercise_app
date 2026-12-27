@@ -1,0 +1,27 @@
+"""국악원 <그림 2>의 치수로 만든 소금. mm. x=0 취구 가운데, +x 관 끝(연주자 오른쪽), +y 지공이 난 쪽(위), +z 연주자 쪽"""
+import numpy as np
+from scipy.ndimage import gaussian_filter1d, median_filter
+HOLES={1:(125.60,8.0),2:(152.45,7.7),3:(179.25,8.1),4:(208.15,8.1),5:(236.15,8.3),6:(266.40,8.2),7:(296.05,7.5),8:(354.50,7.4)}
+MOUTH=(0.,17.2); LEFT_END=-88.2; RIGHT_END=367.1; BORE=15.5; PLUG=-32.7
+_p=np.load('/home/claude/work/sg/src/profile.npy')
+def _fit():
+    x=np.arange(LEFT_END,RIGHT_END+.25,.5); g=~np.isnan(_p[:,1]); d=np.interp(x,_p[g,0],_p[g,2]-_p[g,1]+.495)
+    d=median_filter(d,15); base=25.6
+    # 줄 감개(실)는 형상에서 빼고 마디만 남긴다: 감개 자리 x -10~20?은 도면에서 읽어 직접 지정
+    for a,b in ((-31,-17),(47,59.5),(134.5,148.),(246.5,261),(309,320.5),(335.5,348.5)): m=(x>a)&(x<b); ya,yb=np.median(d[(x>a-3)&(x<=a)]),np.median(d[(x>=b)&(x<b+3)]); d[m]=np.interp(x[m],[a,b],[ya,yb])   # 실을 감은 자리는 관만 남긴다
+    return x,gaussian_filter1d(d,3)/2
+X,RAD=_fit()
+TRAD=dict(HOLES=dict(HOLES),X=X,RAD=RAD,LEFT_END=LEFT_END,RIGHT_END=RIGHT_END)
+# 플라스틱(PVC): 박수홍 외 2011 표 6의 평균. 취구 가운데~지공 가운데, 지공 7.05, 바깥지름 23.96, 길이 427.78, 취구쪽 끝~취구 가운데 71.90
+_x=np.array([-71.9,355.9]); PVC=dict(HOLES={1:(137.58,7.05),2:(162.19,7.05),3:(187.66,7.05),4:(217.76,7.05),5:(242.39,7.05),6:(270.48,7.05),7:(313.14,7.05),8:(338.72,7.05)},X=_x,RAD=np.array([11.98,11.98]),LEFT_END=-71.9,RIGHT_END=355.9)
+def use(kind): globals().update(dict(trad=TRAD,pvc=PVC)[kind])
+def radius(x): return np.interp(x,X,RAD)
+def dist(P):
+    """관 겉면까지의 거리(안쪽 음수). 구멍은 막힌 것으로 본다"""
+    P=np.asarray(P); q=np.hypot(P[...,1],P[...,2])-radius(P[...,0]); e=np.maximum(P[...,0]-RIGHT_END,LEFT_END-P[...,0]); return np.where(e>0,np.hypot(np.maximum(q,0),e),q)
+def top(x,z): r=radius(x); return np.sqrt(np.maximum(r*r-z*z,0))
+import os as _os
+if _os.environ.get('SG_KIND'): use(_os.environ['SG_KIND'])
+if __name__=='__main__':
+    import matplotlib; matplotlib.use('Agg'); import matplotlib.pyplot as plt
+    f,a=plt.subplots(figsize=(14,2.6)); a.plot(X,RAD); a.plot(X,-RAD); a.set_aspect('equal'); [a.axvspan(c-d/2,c+d/2,alpha=.3) for c,d in HOLES.values()]; plt.savefig('../out/tube.png',dpi=90); print([ (k,round(float(radius(c)),2)) for k,(c,_) in HOLES.items()], RAD.min(), RAD.max())

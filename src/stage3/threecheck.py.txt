@@ -1,0 +1,17 @@
+"""three.js가 그린 정점과 따로 푼 모양을 견준다. python3 threecheck.py 결과.json raw.glb level"""
+from evalglb import *
+res,raw,level=sys.argv[1:4]; R=json.load(open(res)); f=File(raw); nm=raw.split('/')[-1][:-4]; mp=np.load(f'/home/claude/work/sg/s3/tmp/map_{nm}.npz'); ks=[k for k in 'LR' if f'{k}_Skin' in R['names']]; S={k:Side(k,level) for k in ks}; M={}
+from web3 import plates
+if sys.argv[4:]: plates(next(iter(S.values())),*map(int,sys.argv[4:6]))
+s0=f.state(); W0=f.world(s0)
+for n in R['names']:      # 정점 차례가 바뀌었으므로 쉬는 자세의 자리와 펼침으로 짝을 찾는다
+    P=np.array(R['rest'][n]).reshape(-1,3); U=np.array(R['uv'][n]).reshape(-1,2); at=f.j['meshes'][f.j['nodes'][f.name[n]]['mesh']]['primitives'][0]['attributes']; P0=f.verts(n,s0,W0)[0]*1000; U0=f.a(at['TEXCOORD_0'])[:,:2]; d,i=cKDTree(np.c_[P0,U0*3000]).query(np.c_[P,U*3000]); M[n]=i; print('  ',n,len(P),'쉬는 자세 차이 최대',np.linalg.norm(P-P0[i],axis=1).max().round(3),'mm, 짝의 펼침 차이',np.abs(U-U0[i]).max().round(5))
+w={}; mv=0
+for c in R['clips']:
+    s=f.state(c['c'],c['t']); W=f.world(s)
+    for n,d in zip(R['names'],c['d']):
+        P=np.array(d).reshape(-1,3); k=n[0]
+        if c['c'].startswith('Fing'):
+            up=tuple(int(round(x)) for x in s[f.name[f'{k}_Skin']][3][3:6]); Y=S[k].nails(up)[0] if 'Nails' in n else S[k].truth(up)[mp[n]]; e=np.linalg.norm(P-Y[M[n]],axis=1).max(); w[n]=max(w.get(n,0),float(e))
+        else: e=np.linalg.norm(P-f.verts(n,s,W)[0][M[n]]*1000,axis=1).max(); mv=max(mv,float(e))
+print('three.js: 운지 15가지, 계산과의 최대 차이(mm)',{k:round(v,3) for k,v in w.items()},'움직이는 클립은 압축 전 파일과',round(mv,3))

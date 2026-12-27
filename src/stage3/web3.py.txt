@@ -1,0 +1,70 @@
+"""앱용: 가벼운 판, 2K 그림(WebP), 정점 색에 그늘과 눌린 색. 압축은 node/pack.mjs"""
+from build3 import *
+from PIL import Image
+from simp import lighten
+W2='/home/claude/work/sg/s3/webtex/'; os.makedirs(W2,exist_ok=True)
+def webp(src,name,size=None,q=88):
+    a=Image.open(src); a=a.convert('RGBA' if a.mode=='RGBA' else 'RGB'); a=a.resize(size,Image.LANCZOS) if size else a; a.save(W2+name,quality=q,method=6,exact=True); return W2+name
+def jp(src,name,size=None,q=88,sub=0):
+    a=Image.open(src).convert('RGB'); a=a.resize(size,Image.LANCZOS) if size else a; a.save(W2+name,quality=q,subsampling=sub,optimize=True); return W2+name
+def tubetex(fn,e,k=1):
+    return dict(color=fn(TX3+'bamboo_color.png','bamboo_color.'+e,(4096//k,1024//k),88),normal=fn(TX3+'bamboo_normal_web.png','bamboo_normal.'+e,(4096//k,1024//k),88),orm=fn(TX3+'bamboo_orm.png','bamboo_orm.'+e,(2048//k,512//k),78),icolor=fn(TX3+'inner_color.png','inner_color.'+e,(512,512),84),inormal=fn(TX3+'inner_normal.png','inner_normal.'+e,(512,512),84),iorm=fn(TX3+'inner_orm.png','inner_orm.'+e,(64,64),84),tcolor=fn(TX3+'thread_color.png','thread_color.'+e,(512,128),86),tnormal=fn(TX3+'thread_normal_web.png','thread_normal.'+e,(512,128),90),torm=fn(TX3+'thread_orm.png','thread_orm.'+e,(256,64),84))
+TX3='/home/claude/work/sg/s3/tex/'
+def handtex(k,fn,e): return dict(color=fn(TX3+f'hand2k_{k}_color.png',f'hand_{k}_color.{e}',None,92 if e=='webp' else 88),normal=fn(TX3+f'hand2kf_{k}_normal.png',f'hand_{k}_normal.{e}',None,90 if e=='webp' else 82),orm=fn(TX3+f'hand1k_{k}_orm.png',f'hand_{k}_orm.{e}',None,78))
+def armtex(k,e):
+    s=(1024,154); a=webp(TX3+f'arm_{k}_color.png',f'arm_{k}_color.webp',s,88) if e=='webp' else None
+    if a is None: Image.open(TX3+f'arm_{k}_color.png').resize((768,116),Image.LANCZOS).save(W2+f'arm_{k}_color.png',optimize=True); a=W2+f'arm_{k}_color.png'
+    return dict(arm=a,armn=(webp if e=='webp' else jp)(TX3+f'arm_{k}_normal.png',f'arm_{k}_normal.{e}',(1024,154) if e=='webp' else (768,116),86))
+def tubemesh(): V,UV,P=T3.body(**T3.LOD['web']['body']); T_,_,F=T3.threads(**T3.LOD['web']['threads']); n=len(V); return np.r_[V,T_],np.r_[P['bamboo'],P['inner'],F+n]
+TINT=np.array((.72,1.,1.16)); PC=np.array((.16,.22,.14)); RC=np.array((.03,-.07,-.07))
+col=lambda a,p,r:np.clip((1-.62*(1-np.clip(a*1.18,0,1)[:,None]**TINT))*(1+p[:,None]*PC)*(1+r[:,None]*RC),0,1)
+def nailz(s):
+    """손톱 정점의 끝 쪽 정도(0~1), 손가락 번호"""
+    o,f_=[],[]
+    for k,f in enumerate(s.f.pl): V=s.f.pl[f][0]; n=s.f.NL[f]; t=np.clip((n.zf+4.6-V[:,2])/2.6,0,1); o.append(t*t*(3-2*t)*.75); f_.append(np.full(len(V),F3.index(f) if f in F3 else -1))
+    return np.concatenate(o),np.concatenate(f_)
+class Light:
+    """앱용 손의 그늘과 색. 살 정점은 쓰는 것만 잰다"""
+    def __init__(q,S): q.S=S; q.T=tubemesh(); q.use={k:np.unique(s.F) for k,s in S.items()}; q.key={}
+    def occ(q,ups):
+        t=tuple(ups[k] for k in 'LR')
+        if t in q.key: return q.key[t]
+        X={k:q.S[k].truth(ups[k]) for k in 'LR'}; C=scene([q.T]+[(X[k],q.S[k].f_full[0]) for k in 'LR']); o={}
+        for k in 'LR':
+            s=q.S[k]; u=q.use[k]; N_=s.normals(X[k],ups[k]); a=np.ones(s.n); a[u]=ao(X[k][u],N_[u],C); V,Nn,_,_,_=s.nails(ups[k]); o[k]=(a,np.maximum(ao(V+Nn*.3,Nn,C),.80))
+        q.key[t]=o; return o
+    def press(q,k,up):
+        s=q.S[k]; s.truth(up); p,r=s.f.blanch(s.U); z,f=nailz(s); on=np.array([0]+[1. if t<=0 else 0. for t in up]); return p,r,z*on[f+1]
+    def color(q,k,occ,up): p,r,z=q.press(k,up); return col(occ[0],p,r),col(occ[1],z,0*z)
+def shades(S):
+    """손마다 기준 색과 차이 모양의 색 차이(살, 손톱)"""
+    q=Light(S); z=(0,0,0); a0=q.occ({k:z for k in 'LR'}); a1=q.occ({k:(1,1,1) for k in 'LR'}); o={}
+    for k,s in S.items():
+        p,r,n=q.press(k,z); c={'base':(col(a0[k][0],p,r),col(a0[k][1],n,0*n))}; _,f=nailz(s)
+        for i,g in enumerate(F3):
+            m=s.fam==g; p2,r2,n2=p.copy(),r.copy(),n.copy(); p2[m]=0; r2[m]=0; n2[f==i]=0; one=(col(a0[k][0],p2,r2),col(a0[k][1],n2,0*n2)); c[f'release{i}']=tuple(x-y for x,y in zip(one,c['base'])); up=[0,0,0]; up[i]=1; up=tuple(up); d=np.clip(np.linalg.norm(s.truth(up)-s.B,axis=1)/6,0,1); dn=(f==i)*1.; a=a0[k][0]+(a1[k][0]-a0[k][0])*d; b=a0[k][1]+(a1[k][1]-a0[k][1])*dn; c[f'open{i}']=(col(a,p2,r2)-one[0],col(b,n2,0*n2)-one[1])
+        for a,b in s.pairs: c[f'pair{a}{b}']=tuple(0*x for x in c['base'])
+        o[k]=c; print('  ',k,'그늘 평균',a0[k][0][q.use[k]].mean().round(3),a1[k][0][q.use[k]].mean().round(3))
+    return o
+def lean(pl,na,nr):
+    """손톱 옆면의 노멀을 윗면 쪽으로 눕힌다. 그대로 두면 실시간 화면에서 손톱 끝이 먹줄처럼 검게 보인다"""
+    V,F,uv,n=pl; n=n.copy(); top=n[1+(nr-1)*na:1+nr*na]
+    for r in range(nr,(len(V)-1)//na): i=slice(1+r*na,1+(r+1)*na); n[i]=nz(.8*top+.3*n[i])
+    return V,F,uv,n
+def plates(s,na=40,nr=6): s.f.pl={f:lean(N.plate(na,nr),na,nr) for f,N in s.f.NL.items()}
+def lights(n=28000):
+    S=sides('master')
+    for k in 'LR': lighten(S[k],n)
+    plates(S['L']); return S
+def web():
+    S=lights(); C=shades(S); G=GLB('소금(전통)과 양손: 앱용',LIC); inst.add(G,'web',tubetex(webp,'webp')); keep={}; R={k:(S[k],rig(G,S[k],dict(handtex(k,webp,'webp'),**armtex(k,'webp')),None,C[k],keep)) for k in 'LR'}; c=Clips(G,R); c.fingerings(); c.holes(); c.scale('Scale_Hyangak',HY,'향악계'); c.scale('Scale_Dangak',DA,'당악계'); G.j['scenes'][0]['extras']=meta(R); n=G.save('/home/claude/work/sg/s3/tmp/web_raw.glb'); vmap('web_raw',keep); vmap('Sogeum_Trad_Hands_web',keep); print('web(압축 전)',round(n/1e6,2),'MB, 그림',round(sum(os.path.getsize(p) for p in G.imgs)/1e6,2),'MB')
+def fname(i,f): L_=label(f); return f'{i+1:02d}_{f}_'+'_'.join(f"{a[:2]} {' '.join(L_[a])}" for a in ('향악계','당악계') if L_[a])
+def stills():
+    """운지마다 멈춘 장면 하나. 압축도 뼈대도 없어 어느 프로그램에서나 열린다"""
+    D=OUT+'운지별/'; shutil.rmtree(D,ignore_errors=True); os.makedirs(D); S=lights(); q=Light(S); tt=tubetex(jp,'jpg',2); ht={k:dict(handtex(k,jp,'jpg'),**armtex(k,'jpg')) for k in 'LR'}; tot=0
+    for i,f in enumerate(FING):
+        ups={'L':tuple(1-int(c) for c in f[:3]),'R':tuple(1-int(c) for c in f[3:])}; oc=q.occ(ups); L_=label(f); G=GLB(f'소금(전통) {f}',LIC); inst.add(G,'web',tt)
+        for k in 'LR': still(G,S[k],ht[k],ups[k],None,oc[k],q)
+        G.j['scenes'][0]['extras']=dict(sogeum=dict(name=f'소금(전통) {f}',version='2026-12-26 3단계',unit='m',fingering=f,holes='1공부터 6공까지. 1 막음, 0 엶',notes=[n for n in API if n['fingering']==f])); n=G.save(D+fname(i,f)+'.glb'); tot+=n; print('  ',fname(i,f),round(n/1e6,2),'MB')
+    print('운지별 모두',round(tot/1e6,1),'MB')
+if __name__=='__main__': [globals()[a]() for a in (sys.argv[1:] or ['web'])]

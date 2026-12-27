@@ -1,0 +1,11 @@
+"""무손실 재질 그림을 줄여서(oxipng) 알아보기 쉬운 이름으로 모은다"""
+import os,oxipng
+from PIL import Image
+T='/home/claude/work/sg/s3/tex/'; O='/home/claude/work/sg/s4/tex/'
+M={'hand_L':'왼손 피부','hand_R':'오른손 피부','bamboo':'대나무','thread':'실','inner':'관 속'}; K={'color':'색','normal':'노멀','orm':'ORM'}
+for a,b in M.items():
+    for k,v in K.items():
+        q=f'{O}{b}_{v}.png'
+        if not os.path.exists(q): oxipng.optimize(f'{T}{a}_{k}.png',q+'.t',level=2,strip=oxipng.StripChunks.safe(),color_type_reduction=False,palette_reduction=False,grayscale_reduction=False,bit_depth_reduction=False); os.replace(q+'.t',q)
+        im=Image.open(q); print(f'{b}_{v}.png',im.size,im.mode,round(os.path.getsize(q)/1e6,1),'MB',flush=True)
+print('모두',round(sum(os.path.getsize(O+f) for f in os.listdir(O))/1e6,1),'MB')

@@ -1,0 +1,31 @@
+"""<그림 2>의 외곽선에서 관 굵기를 읽는다. 단위 mm, x=0 취구 가운데"""
+import numpy as np
+from PIL import Image
+im=np.asarray(Image.open('/home/claude/work/sg/fig/p5-000.png').convert('L')).astype(float)
+H,W=im.shape; dark=im<150
+# 길이 기준: 455.3 치수선(y~53)의 양 끝
+row=dark[50:56].any(0); xs=np.where(row)[0]; print('치수선', xs.min(), xs.max())
+x0,x1=31.0,950.5; s=455.3/(x1-x0); print('mm/px', round(s,5))
+# 악기 외곽: y 225~330, 세로선(치수 보조선)은 위쪽만 있으므로 아래 외곽과 위 외곽을 따로
+out=[]
+for x in range(int(x0)+1,int(x1)):
+    col=dark[222:330,x]; ys=np.where(col)[0]+222
+    if len(ys)<2: out.append((x,np.nan,np.nan)); continue
+    bot=ys.max()
+    # 위 외곽: 치수 보조선 열은 건너뛴다(222부터 이어지면 보조선)
+    top=ys.min() if ys.min()>224 else np.nan
+    out.append((x,top,bot))
+a=np.array(out,float); mm=(a[:,0]-x0)*s-79.6-8.6
+holes=[]; pos=0
+seq=[('취구',17.2),(None,113),('1',8),(None,19),('2',7.7),(None,18.9),('3',8.1),(None,20.8),('4',8.1),(None,19.8),('5',8.3),(None,22),('6',8.2),(None,21.8),('칠성공 가',7.5),(None,51),('칠성공 나',7.4)]
+t=0
+for n,l in seq:
+    if n: holes.append((n,round(t+l/2-8.6,2),l))
+    t+=l
+print('합', round(t,1)); print(holes)
+d=(a[:,2]-a[:,1]+1)*s
+for n,x,l in holes:
+    m=(np.abs(mm-x)<l/2+3)&(np.abs(mm-x)>l/2+0.8); print(n, x, l, '굵기', np.nanmedian(d[m]).round(1))
+np.save('profile.npy', np.c_[mm,a[:,1]*s,a[:,2]*s])
+for q in range(-85,371,15):
+    m=np.abs(mm-q)<2; print(q, np.nanmedian(d[m]).round(1), end=' | ')

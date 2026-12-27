@@ -1,0 +1,9 @@
+// three.js로 열어 클립마다 정점을 받아 적는다. node three.mjs 파일 결과.json [찍을 시점 0|1]
+import { open } from './serve.mjs'; import fs from 'node:fs';
+const [, , f, out, pics] = process.argv, S = await open(); await S.p.goto(S.url(f)); await S.p.waitForFunction('window.ready', null, { timeout: 120000 }); const info = await S.p.evaluate('info'); console.log(f, 'three r' + info.rev, info.ms + 'ms', '클립', info.clips.length, info.nodes.filter((n) => /[*+]$/.test(n)).join(' '), 'extras', info.user.join(','));
+const names = info.nodes.filter((n) => /^[LR]_(Skin|Nails|ArmEnd)\*$/.test(n)).map((n) => n.slice(0, -1)), R = { names, uv: {}, rest: {}, clips: [] };
+await S.p.evaluate('pose(null,0)'); for (const n of names) { R.uv[n] = await S.p.evaluate((n) => uvs(n), n); } const d0 = await S.p.evaluate((n) => dump(n), names); names.forEach((n, i) => (R.rest[n] = d0[i]));
+for (const [c, dur] of info.clips) for (const t of c.startsWith('Fing') ? [.5] : c.startsWith('Hole') ? [.17, .8] : [2.66, 9., 12.55]) { await S.p.evaluate(([c, t]) => pose(c, t), [c, t]); const d = await S.p.evaluate((n) => dump(n), names); R.clips.push({ c, t, d }); }
+fs.writeFileSync(out, JSON.stringify(R)); console.log('오류', S.errs);
+if (pics) { const V = { hero: [30, 32, [204, -22, 6], 300], tip: [16, 18, [154, 17, -4], 80], left: [6, 49, [156, -14, -4], 200], front: [180, 12, [196, -40, 0], 330], right: [26, 48, [240, -12, 22], 190] }; await S.p.evaluate("pose('Fing_111111',.5)"); for (const [n, v] of Object.entries(V)) { const i = await S.p.evaluate((v) => shot(...v), v); await S.p.screenshot({ path: `../tmp/w_${n}.png` }); if (n === 'hero') console.log('그린 삼각형', i.triangles, '그리기', i.calls); } await S.p.evaluate("pose('Fing_011001',.5)"); await S.p.evaluate((v) => shot(...v), V.hero); await S.p.screenshot({ path: '../tmp/w_open.png' }); }
+await S.close();

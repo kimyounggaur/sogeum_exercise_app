@@ -1,0 +1,12 @@
+"""조각을 겹치면 한 번에 그린 그림과 같아지게 다듬는다: 관의 윤곽과 손이 만나는 한 화소 선만 고친다"""
+import numpy as np, os, oxipng
+from PIL import Image
+P='/home/claude/work/sg/s4/piece/'; O='/home/claude/work/sg/s4/piece_out/'; os.makedirs(O,exist_ok=True)
+L=lambda p: np.array(Image.open(p).convert('RGBA'))
+def over(b,t): b,t=b.astype(float),t.astype(float); at=t[...,3:]/255; ab=b[...,3:]/255; a=at+ab*(1-at); c=(t[...,:3]*at+b[...,:3]*ab*(1-at))/np.maximum(a,1e-6); return np.concatenate([c,a*255],2)
+F=L('/home/claude/work/sg/s4/raw/111111_v1.png'); T,A,B=[L(f'{P}{n}_v1.png') for n in ('tube','left','right')]; e=(T[...,3]>0)&(T[...,3]<255)
+m=e&(A[...,3]>0)&(B[...,3]==0); A[m]=F[m]; m2=e&(B[...,3]>0); B[m2]=F[m2]; s=over(over(T,A),B); W=lambda x,g:x[...,:3]*x[...,3:]/255.+np.array(g)*(1-x[...,3:]/255.)
+for g in ((255,255,255),(35,73,63)): d=np.abs(W(s,g)-W(F.astype(float),g)).max(2); k=F[...,3]>0; print('바탕',g,'평균',d[k].mean().round(2),'99%',np.percentile(d[k],99).round(1),'10 넘는 점',int((d>10).sum()),'최대',d.max().round())
+def save(x,n): x=x.copy(); x[x[...,3]==0]=0; q=O+n; Image.fromarray(x).save(q,dpi=(300,300)); oxipng.optimize(q,level=2,strip=oxipng.StripChunks.safe()); assert np.array_equal(np.asarray(Image.open(q)),x); print(n,round(os.path.getsize(q)/1e6,2),'MB')
+for x,n in ((T,'모두 막음_1_악기.png'),(A,'모두 막음_2_왼손.png'),(B,'모두 막음_3_오른손.png')): save(x,n)
+for v,n in (('v1','비스듬히'),('v2','맞은편'),('v3','연주자 눈'),('v4','왼손')): save(L(f'{P}only_{v}.png'),f'악기만_{n}.png')

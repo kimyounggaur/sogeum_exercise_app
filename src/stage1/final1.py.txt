@@ -1,0 +1,27 @@
+"""여러 출발점에서 풀어 가장 좋은 기준 자세를 고른다"""
+from arm2 import *
+from multiprocessing import Pool
+f=np.array([-1,1,1.]); RIM=float(os.environ.get('RIM',.9)); DEEP=float(os.environ.get('DEEP',2.0)); TAG=os.environ.get('TAG','final2')
+def job(a):
+    s,i=a; rng=np.random.default_rng(100*i+(s=='R')); o=copy.deepcopy(OPT[s]); fs=f if s=='L' else np.ones(3); at=np.array(AT[s])+(rng.normal(0,5,3) if i else 0)
+    o['wPalm']=.10; o['wBack']=.16; o['wYaw']=12.; o['wPitch']=12.; o['armTo']=tuple(PHOTO[s]*fs)
+    if s=='L': o['devOK']=15.; o['ext0']=12.; o['thumb']=(-(TB.HOLES[1][0]-19.6),3.); o['palmDir']=tuple(unit((.07,.96,.16))); o['backDir']=tuple(unit((.70,.02,-.70)))
+    else: o['devOK']=8.; o['ext0']=10.
+    o['rim']=RIM; o['deep']=DEEP
+    if s=='L' and os.environ.get('CURVE'):
+        nm=float(os.environ['CURVE']); o['near']=dict(index=.32,middle=nm,ring=.3); o['easy'][(J('middle',3),0)]=(-28.,4.); o['easy'][(J('middle',2),0)]=(-72.,9.); o['easy'][(J('index',3),0)]=(-26.,6.); o['pitch']=dict(o['pitch'],middle=-28)
+    start_dir=copy.deepcopy(o)
+    if i: o['easy']={k:(v[0]+rng.normal(0,4),v[1]) for k,v in o['easy'].items()}
+    w=World(1 if s=='R' else -1); g=Grip(h,w,o); q=start(o); G0=frame(o['palmDir'],o['backDir'],at,h); v=np.r_[np.zeros(6),[get(q,b,a) for b,a in VAR]]
+    g.o=start_dir
+    for st,n in ((0,40),(1,60),(2,140)): v,c=lm(lambda x:g(x,q,G0,st),v,STEP,n,tol=3e-5)
+    q=put(q,v[6:]); G=place(v,G0,g.piv); cov={'index':1,'middle':2,'ring':3} if s=='L' else {'index':4,'middle':5,'ring':6}; m=measure(h,q,G,-1 if s=='L' else 1,cov)[0]; H=handframe(s,q,G); a0,_=angles_for(H,PHOTO[s]*fs); return s,i,float(c),q,G.tolist(),a0.tolist(),m,(-H[:,2]*fs).tolist(),(H[:,1]*fs).tolist()
+if __name__=='__main__':
+    t=time.time()
+    with Pool(2) as p: R=p.map(job,[(s,i) for i in range(int(os.environ.get('N',8))) for s in 'LR'],chunksize=1)
+    out={}
+    for s in 'LR':
+        L_=sorted([r for r in R if r[0]==s],key=lambda r:r[2])
+        for r in L_: m=r[6]; print(s,r[1],round(r[2],1),'사진팔 손목',np.round(r[5]),'손끝',np.round(r[7],2),'손등',np.round(r[8],2),'밀폐',[(v['sealed'],v['ring05'],v['deepest']) for k,v in m.items() if k.endswith('공')],'눌림',m['padIn'],'다른',m['otherIn'],'겹침',m['fingers'],'닿음',m['touch'],[[round(r[3][J(g,k)][0]) for k in (1,2,3)]+[round(r[3][J(g,1)][1])] for g in FOUR],[round(x) for b in T3 for x in r[3][b]])
+        out[s]=[dict(cost=r[2],pose=r[3],matrix=r[4],wrist0=r[5]) for r in L_]
+    json.dump(out,open(D+f's1/{TAG}.json','w')); print(round(time.time()-t),'s')

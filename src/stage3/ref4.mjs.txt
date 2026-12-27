@@ -1,0 +1,6 @@
+// 앱용 GLB를 PNG와 같은 카메라로 찍는다(그림과 파일이 같은 운지인지 견줄 때 쓴다)
+import { open } from './serve.mjs'; import fs from 'node:fs';
+const V = JSON.parse(fs.readFileSync('/home/claude/work/sg/s4/views.json')), F = JSON.parse(fs.readFileSync('../kit/fingerings.json')).fingerings.map((f) => f.fingering), S = await open(768, 480);
+await S.p.goto(S.url('/glb/Sogeum_Trad_Hands_web.glb')); await S.p.waitForFunction('window.ready', null, { timeout: 180000 }); await S.p.addStyleTag({ content: 'body{background:transparent!important}' });
+for (const f of F) { await S.p.evaluate((n) => pose(n, .5), 'Fing_' + f); for (const [k, v] of Object.entries(V)) { const fov = 2 * Math.atan(v.width / 2 / v.dist / 1.6) * 180 / Math.PI; await S.p.evaluate((a) => shot(...a), [v.az, v.el, v.at, v.width, fov]); await S.p.screenshot({ path: `/home/claude/work/sg/s4/ref/${f}_${k}.png`, omitBackground: true }); } }
+console.log('찍음', F.length * Object.keys(V).length, S.errs.filter((e) => !/404/.test(e))); await S.close();

@@ -1,0 +1,15 @@
+"""손가락마다 '막음'과 '엶' 두 상태로 나눠 담을 수 있는지: 더해 만든 모양과 따로 푼 모양의 차이"""
+import json, numpy as np, sys
+from solve import *
+h=SG(); 
+for kind in ('trad','pvc'):
+    D=json.load(open(f'../out/arms_{kind}.json')); f3=('index','middle','ring')
+    for s in 'LR':
+        V={k[1:]:h.run(d['pose'],np.array(d['matrix']),np.arange(h.n))[0] for k,d in D.items() if k[0]==s}; b=V['111']; single={}
+        for i,f in enumerate(f3):
+            q=copy.deepcopy(D[s+'111']['pose']); z=D[s+'000']['pose']
+            for k in (1,2,3): q[J(f,k)]=z[J(f,k)]
+            single[i]=h.run(q,np.array(D[s+'111']['matrix']),np.arange(h.n))[0]-b
+        for p,v in V.items():
+            a=b+sum(single[i] for i in range(3) if p[i]=='0') if '0' in p else b; print(kind,s,p,'최대 차이',np.linalg.norm(a-v,axis=1).max().round(2),end=' | ')
+        print()

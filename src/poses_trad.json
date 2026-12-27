@@ -1,0 +1,1921 @@
+{
+"L111": {
+"pose": {
+"index-finger-phalanx-proximal": [
+2.1577,
+-9.1247,
+0.0
+],
+"middle-finger-phalanx-proximal": [
+-5.6606,
+-10.3608,
+0.0
+],
+"ring-finger-phalanx-proximal": [
+-30.3678,
+-13.3528,
+0.0
+],
+"pinky-finger-phalanx-proximal": [
+-16.28,
+-19.7095,
+0.0
+],
+"index-finger-phalanx-intermediate": [
+-74.0229,
+0.0,
+0.0
+],
+"index-finger-phalanx-distal": [
+-19.0477,
+0.0,
+0.0
+],
+"middle-finger-phalanx-intermediate": [
+-86.7125,
+0.0,
+0.0
+],
+"middle-finger-phalanx-distal": [
+-0.521,
+0.0,
+0.0
+],
+"ring-finger-phalanx-intermediate": [
+-37.024,
+0.0,
+0.0
+],
+"ring-finger-phalanx-distal": [
+-8.5964,
+0.0,
+0.0
+],
+"pinky-finger-phalanx-intermediate": [
+-16.9248,
+0.0,
+0.0
+],
+"pinky-finger-phalanx-distal": [
+-7.5439,
+0.0,
+0.0
+],
+"thumb-metacarpal": [
+-21.2148,
+-5.5481,
+5.2471
+],
+"thumb-phalanx-proximal": [
+-15.3124,
+0.0,
+0.0
+],
+"thumb-phalanx-distal": [
+0.9083,
+0.0,
+0.0
+],
+"wrist": [
+21.9198,
+30.0,
+0.0
+]
+},
+"matrix": [
+[
+-0.8311,
+0.4493,
+0.3278,
+-158.3641
+],
+[
+-0.1556,
+0.378,
+-0.9126,
+-88.1703
+],
+[
+-0.534,
+-0.8095,
+-0.2443,
+-69.5707
+],
+[
+0.0,
+0.0,
+0.0,
+1.0
+]
+],
+"wrist": [
+21.9,
+30.0
+],
+"measured": {
+"1공": {
+"sealed": 100,
+"worstGap": -0.33,
+"deepest": 1.12,
+"ring05": 94
+},
+"2공": {
+"sealed": 100,
+"worstGap": -0.31,
+"deepest": 1.29,
+"ring05": 96
+},
+"3공": {
+"sealed": 100,
+"worstGap": -0.43,
+"deepest": 1.16,
+"ring05": 94
+},
+"padIn": 1.04,
+"otherIn": 0.15,
+"fingers": 0.0,
+"pairs": {
+"im": 0.0,
+"mr": 0.0,
+"rp": 0.0,
+"ti": 0.0,
+"tm": 0.0
+},
+"touch": {
+"index": -1.85,
+"middle": -1.6,
+"ring": -1.77,
+"pinky": 14.7,
+"thumb": -0.97
+},
+"limit": 0
+}
+},
+"L110": {
+"pose": {
+"index-finger-phalanx-proximal": [
+2.1577,
+-9.1247,
+0.0
+],
+"middle-finger-phalanx-proximal": [
+-5.6606,
+-10.3608,
+0.0
+],
+"ring-finger-phalanx-proximal": [
+-21.1488,
+-13.6282,
+0.0
+],
+"pinky-finger-phalanx-proximal": [
+-16.28,
+-19.7095,
+0.0
+],
+"index-finger-phalanx-intermediate": [
+-74.0229,
+0.0,
+0.0
+],
+"index-finger-phalanx-distal": [
+-19.0477,
+0.0,
+0.0
+],
+"middle-finger-phalanx-intermediate": [
+-86.7125,
+0.0,
+0.0
+],
+"middle-finger-phalanx-distal": [
+-0.521,
+0.0,
+0.0
+],
+"ring-finger-phalanx-intermediate": [
+-33.0475,
+0.0,
+0.0
+],
+"ring-finger-phalanx-distal": [
+-4.7611,
+0.0,
+0.0
+],
+"pinky-finger-phalanx-intermediate": [
+-16.9248,
+0.0,
+0.0
+],
+"pinky-finger-phalanx-distal": [
+-7.5439,
+0.0,
+0.0
+],
+"thumb-metacarpal": [
+-21.2148,
+-5.5481,
+5.2471
+],
+"thumb-phalanx-proximal": [
+-15.3124,
+0.0,
+0.0
+],
+"thumb-phalanx-distal": [
+0.9083,
+0.0,
+0.0
+],
+"wrist": [
+21.9198,
+30.0,
+0.0
+]
+},
+"matrix": [
+[
+-0.8311,
+0.4493,
+0.3278,
+-158.3641
+],
+[
+-0.1556,
+0.378,
+-0.9126,
+-88.1703
+],
+[
+-0.534,
+-0.8095,
+-0.2443,
+-69.5707
+],
+[
+0.0,
+0.0,
+0.0,
+1.0
+]
+],
+"wrist": [
+21.9,
+30.0
+],
+"measured": {
+"1공": {
+"sealed": 100,
+"worstGap": -0.33,
+"deepest": 1.12,
+"ring05": 94
+},
+"2공": {
+"sealed": 100,
+"worstGap": -0.31,
+"deepest": 1.29,
+"ring05": 96
+},
+"3공": {
+"open": 10.7
+},
+"padIn": 1.04,
+"otherIn": 0.06,
+"fingers": 0.0,
+"pairs": {
+"im": 0.0,
+"mr": 0.0,
+"rp": 0.0,
+"ti": 0.0,
+"tm": 0.0
+},
+"touch": {
+"index": -1.85,
+"middle": -1.6,
+"ring": 10.68,
+"pinky": 14.7,
+"thumb": -0.97
+},
+"limit": 0
+}
+},
+"L101": {
+"pose": {
+"index-finger-phalanx-proximal": [
+2.1577,
+-9.1247,
+0.0
+],
+"middle-finger-phalanx-proximal": [
+2.586,
+-11.6582,
+0.0
+],
+"ring-finger-phalanx-proximal": [
+-30.3678,
+-13.3528,
+0.0
+],
+"pinky-finger-phalanx-proximal": [
+-16.28,
+-19.7095,
+0.0
+],
+"index-finger-phalanx-intermediate": [
+-74.0229,
+0.0,
+0.0
+],
+"index-finger-phalanx-distal": [
+-19.0477,
+0.0,
+0.0
+],
+"middle-finger-phalanx-intermediate": [
+-79.5765,
+0.0,
+0.0
+],
+"middle-finger-phalanx-distal": [
+3.757,
+0.0,
+0.0
+],
+"ring-finger-phalanx-intermediate": [
+-37.024,
+0.0,
+0.0
+],
+"ring-finger-phalanx-distal": [
+-8.5964,
+0.0,
+0.0
+],
+"pinky-finger-phalanx-intermediate": [
+-16.9248,
+0.0,
+0.0
+],
+"pinky-finger-phalanx-distal": [
+-7.5439,
+0.0,
+0.0
+],
+"thumb-metacarpal": [
+-21.2148,
+-5.5481,
+5.2471
+],
+"thumb-phalanx-proximal": [
+-15.3124,
+0.0,
+0.0
+],
+"thumb-phalanx-distal": [
+0.9083,
+0.0,
+0.0
+],
+"wrist": [
+21.9198,
+30.0,
+0.0
+]
+},
+"matrix": [
+[
+-0.8311,
+0.4493,
+0.3278,
+-158.3641
+],
+[
+-0.1556,
+0.378,
+-0.9126,
+-88.1703
+],
+[
+-0.534,
+-0.8095,
+-0.2443,
+-69.5707
+],
+[
+0.0,
+0.0,
+0.0,
+1.0
+]
+],
+"wrist": [
+21.9,
+30.0
+],
+"measured": {
+"1공": {
+"sealed": 100,
+"worstGap": -0.33,
+"deepest": 1.12,
+"ring05": 94
+},
+"2공": {
+"open": 11.9
+},
+"3공": {
+"sealed": 100,
+"worstGap": -0.43,
+"deepest": 1.16,
+"ring05": 94
+},
+"padIn": 1.0,
+"otherIn": 0.13,
+"fingers": 0.0,
+"pairs": {
+"im": 0.0,
+"mr": 0.0,
+"rp": 0.0,
+"ti": 0.0,
+"tm": 0.0
+},
+"touch": {
+"index": -1.85,
+"middle": 11.92,
+"ring": -1.77,
+"pinky": 14.7,
+"thumb": -0.97
+},
+"limit": 0
+}
+},
+"L100": {
+"pose": {
+"index-finger-phalanx-proximal": [
+2.1577,
+-9.1247,
+0.0
+],
+"middle-finger-phalanx-proximal": [
+2.586,
+-11.6582,
+0.0
+],
+"ring-finger-phalanx-proximal": [
+-21.1488,
+-13.6282,
+0.0
+],
+"pinky-finger-phalanx-proximal": [
+-16.28,
+-19.7095,
+0.0
+],
+"index-finger-phalanx-intermediate": [
+-74.0229,
+0.0,
+0.0
+],
+"index-finger-phalanx-distal": [
+-19.0477,
+0.0,
+0.0
+],
+"middle-finger-phalanx-intermediate": [
+-79.5765,
+0.0,
+0.0
+],
+"middle-finger-phalanx-distal": [
+3.757,
+0.0,
+0.0
+],
+"ring-finger-phalanx-intermediate": [
+-33.0475,
+0.0,
+0.0
+],
+"ring-finger-phalanx-distal": [
+-4.7611,
+0.0,
+0.0
+],
+"pinky-finger-phalanx-intermediate": [
+-16.9248,
+0.0,
+0.0
+],
+"pinky-finger-phalanx-distal": [
+-7.5439,
+0.0,
+0.0
+],
+"thumb-metacarpal": [
+-21.2148,
+-5.5481,
+5.2471
+],
+"thumb-phalanx-proximal": [
+-15.3124,
+0.0,
+0.0
+],
+"thumb-phalanx-distal": [
+0.9083,
+0.0,
+0.0
+],
+"wrist": [
+21.9198,
+30.0,
+0.0
+]
+},
+"matrix": [
+[
+-0.8311,
+0.4493,
+0.3278,
+-158.3641
+],
+[
+-0.1556,
+0.378,
+-0.9126,
+-88.1703
+],
+[
+-0.534,
+-0.8095,
+-0.2443,
+-69.5707
+],
+[
+0.0,
+0.0,
+0.0,
+1.0
+]
+],
+"wrist": [
+21.9,
+30.0
+],
+"measured": {
+"1공": {
+"sealed": 100,
+"worstGap": -0.33,
+"deepest": 1.12,
+"ring05": 94
+},
+"2공": {
+"open": 11.9
+},
+"3공": {
+"open": 10.7
+},
+"padIn": 0.97,
+"otherIn": 0.06,
+"fingers": 0.0,
+"pairs": {
+"im": 0.0,
+"mr": 0.0,
+"rp": 0.0,
+"ti": 0.0,
+"tm": 0.0
+},
+"touch": {
+"index": -1.85,
+"middle": 11.92,
+"ring": 10.69,
+"pinky": 14.7,
+"thumb": -0.97
+},
+"limit": 0
+}
+},
+"L011": {
+"pose": {
+"index-finger-phalanx-proximal": [
+9.088,
+-11.335,
+0.0
+],
+"middle-finger-phalanx-proximal": [
+-5.6606,
+-10.3608,
+0.0
+],
+"ring-finger-phalanx-proximal": [
+-30.3678,
+-13.3528,
+0.0
+],
+"pinky-finger-phalanx-proximal": [
+-16.28,
+-19.7095,
+0.0
+],
+"index-finger-phalanx-intermediate": [
+-62.476,
+0.0,
+0.0
+],
+"index-finger-phalanx-distal": [
+-12.854,
+0.0,
+0.0
+],
+"middle-finger-phalanx-intermediate": [
+-86.7125,
+0.0,
+0.0
+],
+"middle-finger-phalanx-distal": [
+-0.521,
+0.0,
+0.0
+],
+"ring-finger-phalanx-intermediate": [
+-37.024,
+0.0,
+0.0
+],
+"ring-finger-phalanx-distal": [
+-8.5964,
+0.0,
+0.0
+],
+"pinky-finger-phalanx-intermediate": [
+-16.9248,
+0.0,
+0.0
+],
+"pinky-finger-phalanx-distal": [
+-7.5439,
+0.0,
+0.0
+],
+"thumb-metacarpal": [
+-21.2148,
+-5.5481,
+5.2471
+],
+"thumb-phalanx-proximal": [
+-15.3124,
+0.0,
+0.0
+],
+"thumb-phalanx-distal": [
+0.9083,
+0.0,
+0.0
+],
+"wrist": [
+21.9198,
+30.0,
+0.0
+]
+},
+"matrix": [
+[
+-0.8311,
+0.4493,
+0.3278,
+-158.3641
+],
+[
+-0.1556,
+0.378,
+-0.9126,
+-88.1703
+],
+[
+-0.534,
+-0.8095,
+-0.2443,
+-69.5707
+],
+[
+0.0,
+0.0,
+0.0,
+1.0
+]
+],
+"wrist": [
+21.9,
+30.0
+],
+"measured": {
+"1공": {
+"open": 10.8
+},
+"2공": {
+"sealed": 100,
+"worstGap": -0.31,
+"deepest": 1.29,
+"ring05": 96
+},
+"3공": {
+"sealed": 100,
+"worstGap": -0.43,
+"deepest": 1.16,
+"ring05": 94
+},
+"padIn": 1.04,
+"otherIn": 0.15,
+"fingers": 0.0,
+"pairs": {
+"im": 0.0,
+"mr": 0.0,
+"rp": 0.0,
+"ti": 0.0,
+"tm": 0.0
+},
+"touch": {
+"index": 10.81,
+"middle": -1.6,
+"ring": -1.77,
+"pinky": 14.7,
+"thumb": -0.97
+},
+"limit": 0
+}
+},
+"L001": {
+"pose": {
+"index-finger-phalanx-proximal": [
+9.0877,
+-11.3348,
+0.0
+],
+"middle-finger-phalanx-proximal": [
+2.586,
+-11.6582,
+0.0
+],
+"ring-finger-phalanx-proximal": [
+-30.3678,
+-13.3528,
+0.0
+],
+"pinky-finger-phalanx-proximal": [
+-16.28,
+-19.7095,
+0.0
+],
+"index-finger-phalanx-intermediate": [
+-62.4757,
+0.0,
+0.0
+],
+"index-finger-phalanx-distal": [
+-12.853,
+0.0,
+0.0
+],
+"middle-finger-phalanx-intermediate": [
+-79.5765,
+0.0,
+0.0
+],
+"middle-finger-phalanx-distal": [
+3.757,
+0.0,
+0.0
+],
+"ring-finger-phalanx-intermediate": [
+-37.024,
+0.0,
+0.0
+],
+"ring-finger-phalanx-distal": [
+-8.5964,
+0.0,
+0.0
+],
+"pinky-finger-phalanx-intermediate": [
+-16.9248,
+0.0,
+0.0
+],
+"pinky-finger-phalanx-distal": [
+-7.5439,
+0.0,
+0.0
+],
+"thumb-metacarpal": [
+-21.2148,
+-5.5481,
+5.2471
+],
+"thumb-phalanx-proximal": [
+-15.3124,
+0.0,
+0.0
+],
+"thumb-phalanx-distal": [
+0.9083,
+0.0,
+0.0
+],
+"wrist": [
+21.9198,
+30.0,
+0.0
+]
+},
+"matrix": [
+[
+-0.8311,
+0.4493,
+0.3278,
+-158.3641
+],
+[
+-0.1556,
+0.378,
+-0.9126,
+-88.1703
+],
+[
+-0.534,
+-0.8095,
+-0.2443,
+-69.5707
+],
+[
+0.0,
+0.0,
+0.0,
+1.0
+]
+],
+"wrist": [
+21.9,
+30.0
+],
+"measured": {
+"1공": {
+"open": 10.8
+},
+"2공": {
+"open": 11.9
+},
+"3공": {
+"sealed": 100,
+"worstGap": -0.43,
+"deepest": 1.16,
+"ring05": 94
+},
+"padIn": 1.0,
+"otherIn": 0.13,
+"fingers": 0.0,
+"pairs": {
+"im": 0.0,
+"mr": 0.0,
+"rp": 0.0,
+"ti": 0.0,
+"tm": 0.0
+},
+"touch": {
+"index": 10.81,
+"middle": 11.92,
+"ring": -1.77,
+"pinky": 14.7,
+"thumb": -0.97
+},
+"limit": 0
+}
+},
+"L000": {
+"pose": {
+"index-finger-phalanx-proximal": [
+9.0877,
+-11.3348,
+0.0
+],
+"middle-finger-phalanx-proximal": [
+2.586,
+-11.6582,
+0.0
+],
+"ring-finger-phalanx-proximal": [
+-21.1488,
+-13.6282,
+0.0
+],
+"pinky-finger-phalanx-proximal": [
+-16.28,
+-19.7095,
+0.0
+],
+"index-finger-phalanx-intermediate": [
+-62.4757,
+0.0,
+0.0
+],
+"index-finger-phalanx-distal": [
+-12.853,
+0.0,
+0.0
+],
+"middle-finger-phalanx-intermediate": [
+-79.5765,
+0.0,
+0.0
+],
+"middle-finger-phalanx-distal": [
+3.757,
+0.0,
+0.0
+],
+"ring-finger-phalanx-intermediate": [
+-33.0475,
+0.0,
+0.0
+],
+"ring-finger-phalanx-distal": [
+-4.7611,
+0.0,
+0.0
+],
+"pinky-finger-phalanx-intermediate": [
+-16.9248,
+0.0,
+0.0
+],
+"pinky-finger-phalanx-distal": [
+-7.5439,
+0.0,
+0.0
+],
+"thumb-metacarpal": [
+-21.2148,
+-5.5481,
+5.2471
+],
+"thumb-phalanx-proximal": [
+-15.3124,
+0.0,
+0.0
+],
+"thumb-phalanx-distal": [
+0.9083,
+0.0,
+0.0
+],
+"wrist": [
+21.9198,
+30.0,
+0.0
+]
+},
+"matrix": [
+[
+-0.8311,
+0.4493,
+0.3278,
+-158.3641
+],
+[
+-0.1556,
+0.378,
+-0.9126,
+-88.1703
+],
+[
+-0.534,
+-0.8095,
+-0.2443,
+-69.5707
+],
+[
+0.0,
+0.0,
+0.0,
+1.0
+]
+],
+"wrist": [
+21.9,
+30.0
+],
+"measured": {
+"1공": {
+"open": 10.8
+},
+"2공": {
+"open": 11.9
+},
+"3공": {
+"open": 10.7
+},
+"padIn": 0.97,
+"otherIn": 0.06,
+"fingers": 0.0,
+"pairs": {
+"im": 0.0,
+"mr": 0.0,
+"rp": 0.0,
+"ti": 0.0,
+"tm": 0.0
+},
+"touch": {
+"index": 10.81,
+"middle": 11.92,
+"ring": 10.69,
+"pinky": 14.7,
+"thumb": -0.97
+},
+"limit": 0
+}
+},
+"R111": {
+"pose": {
+"index-finger-phalanx-proximal": [
+-29.7885,
+9.8183,
+0.0
+],
+"middle-finger-phalanx-proximal": [
+-31.7591,
+2.7824,
+0.0
+],
+"ring-finger-phalanx-proximal": [
+-38.624,
+-4.624,
+0.0
+],
+"pinky-finger-phalanx-proximal": [
+-26.2788,
+-5.6314,
+0.0
+],
+"index-finger-phalanx-intermediate": [
+-26.7021,
+0.0,
+0.0
+],
+"index-finger-phalanx-distal": [
+-20.2135,
+0.0,
+0.0
+],
+"middle-finger-phalanx-intermediate": [
+-45.1169,
+0.0,
+0.0
+],
+"middle-finger-phalanx-distal": [
+1.2864,
+0.0,
+0.0
+],
+"ring-finger-phalanx-intermediate": [
+-19.0892,
+0.0,
+0.0
+],
+"ring-finger-phalanx-distal": [
+-10.5809,
+0.0,
+0.0
+],
+"pinky-finger-phalanx-intermediate": [
+-24.864,
+0.0,
+0.0
+],
+"pinky-finger-phalanx-distal": [
+-9.4523,
+0.0,
+0.0
+],
+"thumb-metacarpal": [
+-20.7509,
+7.8685,
+15.7817
+],
+"thumb-phalanx-proximal": [
+-14.3712,
+0.0,
+0.0
+],
+"thumb-phalanx-distal": [
+3.9773,
+0.0,
+0.0
+],
+"wrist": [
+20.3086,
+-17.7752,
+0.0
+]
+},
+"matrix": [
+[
+0.8724,
+-0.3082,
+0.3793,
+252.4616
+],
+[
+0.4869,
+0.4814,
+-0.7288,
+-78.5959
+],
+[
+0.042,
+0.8205,
+0.5701,
+91.2517
+],
+[
+0.0,
+0.0,
+0.0,
+1.0
+]
+],
+"wrist": [
+20.3,
+-17.8
+],
+"measured": {
+"4공": {
+"sealed": 100,
+"worstGap": -0.44,
+"deepest": 0.79,
+"ring05": 100
+},
+"5공": {
+"sealed": 100,
+"worstGap": -0.61,
+"deepest": 1.33,
+"ring05": 100
+},
+"6공": {
+"sealed": 100,
+"worstGap": -0.5,
+"deepest": 0.94,
+"ring05": 100
+},
+"padIn": 1.05,
+"otherIn": 0.3,
+"fingers": 0.0,
+"pairs": {
+"im": 0.0,
+"mr": 0.0,
+"rp": 0.0,
+"ti": 0.0,
+"tm": 0.0
+},
+"touch": {
+"index": -1.84,
+"middle": -1.91,
+"ring": -1.85,
+"pinky": -0.76,
+"thumb": -0.85
+},
+"limit": 0
+}
+},
+"R110": {
+"pose": {
+"index-finger-phalanx-proximal": [
+-29.7885,
+9.8183,
+0.0
+],
+"middle-finger-phalanx-proximal": [
+-31.7591,
+2.7824,
+0.0
+],
+"ring-finger-phalanx-proximal": [
+-28.6264,
+-3.9706,
+0.0
+],
+"pinky-finger-phalanx-proximal": [
+-26.2788,
+-5.6314,
+0.0
+],
+"index-finger-phalanx-intermediate": [
+-26.7021,
+0.0,
+0.0
+],
+"index-finger-phalanx-distal": [
+-20.2135,
+0.0,
+0.0
+],
+"middle-finger-phalanx-intermediate": [
+-45.1169,
+0.0,
+0.0
+],
+"middle-finger-phalanx-distal": [
+1.2864,
+0.0,
+0.0
+],
+"ring-finger-phalanx-intermediate": [
+-17.7575,
+0.0,
+0.0
+],
+"ring-finger-phalanx-distal": [
+-7.6206,
+0.0,
+0.0
+],
+"pinky-finger-phalanx-intermediate": [
+-24.864,
+0.0,
+0.0
+],
+"pinky-finger-phalanx-distal": [
+-9.4523,
+0.0,
+0.0
+],
+"thumb-metacarpal": [
+-20.7509,
+7.8685,
+15.7817
+],
+"thumb-phalanx-proximal": [
+-14.3712,
+0.0,
+0.0
+],
+"thumb-phalanx-distal": [
+3.9773,
+0.0,
+0.0
+],
+"wrist": [
+20.3086,
+-17.7752,
+0.0
+]
+},
+"matrix": [
+[
+0.8724,
+-0.3082,
+0.3793,
+252.4616
+],
+[
+0.4869,
+0.4814,
+-0.7288,
+-78.5959
+],
+[
+0.042,
+0.8205,
+0.5701,
+91.2517
+],
+[
+0.0,
+0.0,
+0.0,
+1.0
+]
+],
+"wrist": [
+20.3,
+-17.8
+],
+"measured": {
+"4공": {
+"sealed": 100,
+"worstGap": -0.44,
+"deepest": 0.79,
+"ring05": 100
+},
+"5공": {
+"sealed": 100,
+"worstGap": -0.61,
+"deepest": 1.33,
+"ring05": 100
+},
+"6공": {
+"open": 11.3
+},
+"padIn": 1.05,
+"otherIn": 0.3,
+"fingers": 0.0,
+"pairs": {
+"im": 0.0,
+"mr": 0.0,
+"rp": 0.0,
+"ti": 0.0,
+"tm": 0.0
+},
+"touch": {
+"index": -1.84,
+"middle": -1.91,
+"ring": 11.33,
+"pinky": -0.76,
+"thumb": -0.85
+},
+"limit": 0
+}
+},
+"R101": {
+"pose": {
+"index-finger-phalanx-proximal": [
+-29.7885,
+9.8183,
+0.0
+],
+"middle-finger-phalanx-proximal": [
+-23.0376,
+1.8235,
+0.0
+],
+"ring-finger-phalanx-proximal": [
+-38.624,
+-4.624,
+0.0
+],
+"pinky-finger-phalanx-proximal": [
+-26.2788,
+-5.6314,
+0.0
+],
+"index-finger-phalanx-intermediate": [
+-26.7021,
+0.0,
+0.0
+],
+"index-finger-phalanx-distal": [
+-20.2135,
+0.0,
+0.0
+],
+"middle-finger-phalanx-intermediate": [
+-43.1123,
+0.0,
+0.0
+],
+"middle-finger-phalanx-distal": [
+4.1755,
+0.0,
+0.0
+],
+"ring-finger-phalanx-intermediate": [
+-19.0892,
+0.0,
+0.0
+],
+"ring-finger-phalanx-distal": [
+-10.5809,
+0.0,
+0.0
+],
+"pinky-finger-phalanx-intermediate": [
+-24.864,
+0.0,
+0.0
+],
+"pinky-finger-phalanx-distal": [
+-9.4523,
+0.0,
+0.0
+],
+"thumb-metacarpal": [
+-20.7509,
+7.8685,
+15.7817
+],
+"thumb-phalanx-proximal": [
+-14.3712,
+0.0,
+0.0
+],
+"thumb-phalanx-distal": [
+3.9773,
+0.0,
+0.0
+],
+"wrist": [
+20.3086,
+-17.7752,
+0.0
+]
+},
+"matrix": [
+[
+0.8724,
+-0.3082,
+0.3793,
+252.4616
+],
+[
+0.4869,
+0.4814,
+-0.7288,
+-78.5959
+],
+[
+0.042,
+0.8205,
+0.5701,
+91.2517
+],
+[
+0.0,
+0.0,
+0.0,
+1.0
+]
+],
+"wrist": [
+20.3,
+-17.8
+],
+"measured": {
+"4공": {
+"sealed": 100,
+"worstGap": -0.43,
+"deepest": 0.79,
+"ring05": 100
+},
+"5공": {
+"open": 10.1
+},
+"6공": {
+"sealed": 100,
+"worstGap": -0.5,
+"deepest": 0.93,
+"ring05": 100
+},
+"padIn": 0.85,
+"otherIn": 0.0,
+"fingers": 0.0,
+"pairs": {
+"im": 0.0,
+"mr": 0.0,
+"rp": 0.0,
+"ti": 0.0,
+"tm": 0.0
+},
+"touch": {
+"index": -1.84,
+"middle": 10.08,
+"ring": -1.85,
+"pinky": -0.76,
+"thumb": -0.85
+},
+"limit": 0
+}
+},
+"R100": {
+"pose": {
+"index-finger-phalanx-proximal": [
+-29.7885,
+9.8183,
+0.0
+],
+"middle-finger-phalanx-proximal": [
+-23.0376,
+1.8235,
+0.0
+],
+"ring-finger-phalanx-proximal": [
+-28.6264,
+-3.9706,
+0.0
+],
+"pinky-finger-phalanx-proximal": [
+-26.2788,
+-5.6314,
+0.0
+],
+"index-finger-phalanx-intermediate": [
+-26.7021,
+0.0,
+0.0
+],
+"index-finger-phalanx-distal": [
+-20.2135,
+0.0,
+0.0
+],
+"middle-finger-phalanx-intermediate": [
+-43.1123,
+0.0,
+0.0
+],
+"middle-finger-phalanx-distal": [
+4.1755,
+0.0,
+0.0
+],
+"ring-finger-phalanx-intermediate": [
+-17.7575,
+0.0,
+0.0
+],
+"ring-finger-phalanx-distal": [
+-7.6206,
+0.0,
+0.0
+],
+"pinky-finger-phalanx-intermediate": [
+-24.864,
+0.0,
+0.0
+],
+"pinky-finger-phalanx-distal": [
+-9.4523,
+0.0,
+0.0
+],
+"thumb-metacarpal": [
+-20.7509,
+7.8685,
+15.7817
+],
+"thumb-phalanx-proximal": [
+-14.3712,
+0.0,
+0.0
+],
+"thumb-phalanx-distal": [
+3.9773,
+0.0,
+0.0
+],
+"wrist": [
+20.3086,
+-17.7752,
+0.0
+]
+},
+"matrix": [
+[
+0.8724,
+-0.3082,
+0.3793,
+252.4616
+],
+[
+0.4869,
+0.4814,
+-0.7288,
+-78.5959
+],
+[
+0.042,
+0.8205,
+0.5701,
+91.2517
+],
+[
+0.0,
+0.0,
+0.0,
+1.0
+]
+],
+"wrist": [
+20.3,
+-17.8
+],
+"measured": {
+"4공": {
+"sealed": 100,
+"worstGap": -0.43,
+"deepest": 0.79,
+"ring05": 100
+},
+"5공": {
+"open": 10.1
+},
+"6공": {
+"open": 11.3
+},
+"padIn": 0.85,
+"otherIn": 0.0,
+"fingers": 0.0,
+"pairs": {
+"im": 0.0,
+"mr": 0.0,
+"rp": 0.0,
+"ti": 0.0,
+"tm": 0.0
+},
+"touch": {
+"index": -1.84,
+"middle": 10.08,
+"ring": 11.33,
+"pinky": -0.76,
+"thumb": -0.85
+},
+"limit": 0
+}
+},
+"R001": {
+"pose": {
+"index-finger-phalanx-proximal": [
+-20.3331,
+7.6727,
+0.0
+],
+"middle-finger-phalanx-proximal": [
+-23.0376,
+1.8235,
+0.0
+],
+"ring-finger-phalanx-proximal": [
+-38.624,
+-4.624,
+0.0
+],
+"pinky-finger-phalanx-proximal": [
+-26.2788,
+-5.6314,
+0.0
+],
+"index-finger-phalanx-intermediate": [
+-23.4884,
+0.0,
+0.0
+],
+"index-finger-phalanx-distal": [
+-16.5585,
+0.0,
+0.0
+],
+"middle-finger-phalanx-intermediate": [
+-43.1123,
+0.0,
+0.0
+],
+"middle-finger-phalanx-distal": [
+4.1755,
+0.0,
+0.0
+],
+"ring-finger-phalanx-intermediate": [
+-19.0892,
+0.0,
+0.0
+],
+"ring-finger-phalanx-distal": [
+-10.5809,
+0.0,
+0.0
+],
+"pinky-finger-phalanx-intermediate": [
+-24.864,
+0.0,
+0.0
+],
+"pinky-finger-phalanx-distal": [
+-9.4523,
+0.0,
+0.0
+],
+"thumb-metacarpal": [
+-20.7509,
+7.8685,
+15.7817
+],
+"thumb-phalanx-proximal": [
+-14.3712,
+0.0,
+0.0
+],
+"thumb-phalanx-distal": [
+3.9773,
+0.0,
+0.0
+],
+"wrist": [
+20.3086,
+-17.7752,
+0.0
+]
+},
+"matrix": [
+[
+0.8724,
+-0.3082,
+0.3793,
+252.4616
+],
+[
+0.4869,
+0.4814,
+-0.7288,
+-78.5959
+],
+[
+0.042,
+0.8205,
+0.5701,
+91.2517
+],
+[
+0.0,
+0.0,
+0.0,
+1.0
+]
+],
+"wrist": [
+20.3,
+-17.8
+],
+"measured": {
+"4공": {
+"open": 11.3
+},
+"5공": {
+"open": 10.1
+},
+"6공": {
+"sealed": 100,
+"worstGap": -0.5,
+"deepest": 0.93,
+"ring05": 100
+},
+"padIn": 0.85,
+"otherIn": 0.0,
+"fingers": 0.0,
+"pairs": {
+"im": 0.0,
+"mr": 0.0,
+"rp": 0.0,
+"ti": 0.0,
+"tm": 0.0
+},
+"touch": {
+"index": 11.32,
+"middle": 10.08,
+"ring": -1.85,
+"pinky": -0.76,
+"thumb": -0.85
+},
+"limit": 0
+}
+},
+"R000": {
+"pose": {
+"index-finger-phalanx-proximal": [
+-20.3331,
+7.6727,
+0.0
+],
+"middle-finger-phalanx-proximal": [
+-23.0376,
+1.8235,
+0.0
+],
+"ring-finger-phalanx-proximal": [
+-28.6264,
+-3.9706,
+0.0
+],
+"pinky-finger-phalanx-proximal": [
+-26.2788,
+-5.6314,
+0.0
+],
+"index-finger-phalanx-intermediate": [
+-23.4884,
+0.0,
+0.0
+],
+"index-finger-phalanx-distal": [
+-16.5585,
+0.0,
+0.0
+],
+"middle-finger-phalanx-intermediate": [
+-43.1123,
+0.0,
+0.0
+],
+"middle-finger-phalanx-distal": [
+4.1755,
+0.0,
+0.0
+],
+"ring-finger-phalanx-intermediate": [
+-17.7575,
+0.0,
+0.0
+],
+"ring-finger-phalanx-distal": [
+-7.6206,
+0.0,
+0.0
+],
+"pinky-finger-phalanx-intermediate": [
+-24.864,
+0.0,
+0.0
+],
+"pinky-finger-phalanx-distal": [
+-9.4523,
+0.0,
+0.0
+],
+"thumb-metacarpal": [
+-20.7509,
+7.8685,
+15.7817
+],
+"thumb-phalanx-proximal": [
+-14.3712,
+0.0,
+0.0
+],
+"thumb-phalanx-distal": [
+3.9773,
+0.0,
+0.0
+],
+"wrist": [
+20.3086,
+-17.7752,
+0.0
+]
+},
+"matrix": [
+[
+0.8724,
+-0.3082,
+0.3793,
+252.4616
+],
+[
+0.4869,
+0.4814,
+-0.7288,
+-78.5959
+],
+[
+0.042,
+0.8205,
+0.5701,
+91.2517
+],
+[
+0.0,
+0.0,
+0.0,
+1.0
+]
+],
+"wrist": [
+20.3,
+-17.8
+],
+"measured": {
+"4공": {
+"open": 11.3
+},
+"5공": {
+"open": 10.1
+},
+"6공": {
+"open": 11.3
+},
+"padIn": 0.85,
+"otherIn": 0.0,
+"fingers": 0.0,
+"pairs": {
+"im": 0.0,
+"mr": 0.0,
+"rp": 0.0,
+"ti": 0.0,
+"tm": 0.0
+},
+"touch": {
+"index": 11.32,
+"middle": 10.08,
+"ring": 11.33,
+"pinky": -0.76,
+"thumb": -0.85
+},
+"limit": 0
+}
+}
+}

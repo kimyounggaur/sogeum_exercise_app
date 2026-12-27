@@ -1,0 +1,33 @@
+"""화면과 문서에 적을 값: 시점마다 열린 지공이 보이는 정도, 드는 높이 세 가지에서의 겹침과 두 손 간격"""
+from state import *
+from check import inside
+from both import COMBO
+from quick import tube_mesh
+from scipy.spatial import cKDTree
+from embreex import rtcore_scene as rs
+from embreex.mesh_construction import TriangleMesh
+b=Body('light'); S=b.S; fam=S.fam; fl=fam!='forearm'; Ff=fam[S.F]
+VW={'비스듬히 30/32':(30,32),'비스듬히 40/30':(40,30),'맞은편 180/14':(180,14),'맞은편 180/20':(180,20),'맞은편 비스듬히 150/30':(150,30),'연주자 눈 0/52':(0,52)}
+def ov(X,prs):
+    w=0.
+    for a,c in prs: f=S.F[(Ff==c).all(1)]; u,i=np.unique(f,return_inverse=True); w=max(w,inside(X[fam==a],X[u],i.reshape(-1,3)))
+    return w
+PR=[('index','middle'),('middle','ring'),('ring','pinky'),('thumb','index'),('thumb','middle')]
+for sc,nm in ((8/13,'8mm'),(1.,'13mm'),(20/13,'20mm')):
+    X={}; worst=0; clr=[]
+    for s in 'LR':
+        for p in (['111','110','101','100','011','001','000'] if s=='L' else ['111','110','101','100','001','000']):
+            up=[sc*(1-int(c)) for c in p]; Y=b.full(s,up); X[s+p]=Y; worst=max(worst,ov(Y,PR))
+            for f,c in zip(F3,p):
+                if c=='0': k=HOLE[s][f]; cx,dm=TB.HOLES[k]; an=np.linspace(0,2*np.pi,24,endpoint=False); P=np.concatenate([np.c_[cx+q*dm/2*np.cos(an),np.zeros(24),q*dm/2*np.sin(an)] for q in (0,.5,1.)]); P[:,1]=TB.top(P[:,0],P[:,2]); clr.append(cKDTree(Y[fam==f]).query(P)[0].min())
+    g=min(cKDTree(X['L'+c[:3]][fl]).query(X['R'+c[3:]][fl])[0].min() for c in COMBO); print(nm,'겹침',round(worst,2),'지공 위 빈 거리',round(min(clr),1),round(max(clr),1),'두 손',round(float(g),1),flush=True)
+    if sc==1.: base=X
+tm=tube_mesh()
+for n,(az,el) in VW.items():
+    a,e=np.radians(az),np.radians(el); eye=np.array([196.,-10,0])+900*np.array([np.sin(a)*np.cos(e),np.sin(e),np.cos(a)*np.cos(e)]); s=[0,0]; w=[]
+    for c in COMBO:
+        V=np.concatenate([base['L'+c[:3]],base['R'+c[3:]]]); F=np.concatenate([b.faces('L'),b.faces('R')+S.n]); C=rs.EmbreeScene(); TriangleMesh(C,V.astype(np.float32),F.astype(np.int32)); TriangleMesh(C,tm[0].astype(np.float32),tm[1].astype(np.int32))
+        for k in range(1,7):
+            if c[k-1]=='0':
+                cx,dm=TB.HOLES[k]; g=np.linspace(-.8,.8,9)*dm/2; x,z=np.meshgrid(g,g); m=np.hypot(x,z)<dm/2*.85; P=np.c_[cx+x[m],TB.top(cx+x[m],z[m])+.15,z[m]]; u=eye-P; u/=np.linalg.norm(u,axis=1,keepdims=True); f=(C.run((P+u*.05).astype(np.float32),u.astype(np.float32),output=1)['primID']<0).mean(); s[0]+=f; s[1]+=1; w.append((f,k,c))
+    print(n,f'{100*s[0]/s[1]:.0f}%','가장 나쁜',min(w)[1:],f'{100*min(w)[0]:.0f}%')

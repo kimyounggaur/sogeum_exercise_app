@@ -1,0 +1,45 @@
+"""2단계 Cycles 그림. python3 still3.py 이름 왼손모양 오른손모양 시점들 너비 높이 표본 [clay|skin]"""
+import sys, os; sys.path[:0]=["/home/claude/work/sg/src","/home/claude/work/sg/s1","/home/claude/work/sg/s2"]; os.chdir("/home/claude/work/sg/src")
+import still2 as S2
+from still2 import *
+from refine import Fine
+S2.VIEW.update(tipL=dict(az=20,el=30,at=(150,14,2),dist=520,width=46),nail=dict(az=8,el=62,at=(150,20,6),dist=420,width=30),thumbL=dict(az=-24,el=-8,at=(120,-26,14),dist=620,width=92),wristL=dict(az=20,el=36,at=(130,-95,10),dist=1100,width=230),armR=dict(az=60,el=30,at=(250,-130,40),dist=1400,width=360),wide=dict(az=30,el=32,at=(196,-95,10),dist=1500,width=560),backR=dict(az=30,el=62,at=(256,-20,40),dist=800,width=130),pipL=dict(az=200,el=40,at=(150,10,-40),dist=700,width=110),tipR=dict(az=40,el=50,at=(236,16,-6),dist=520,width=60),webL=dict(az=-24,el=-8,at=(162,-13,-38),dist=560,width=34),webL2=dict(az=-60,el=-20,at=(162,-13,-38),dist=560,width=40),thN=dict(az=-24,el=-8,at=(103,-17,22),dist=560,width=26),palmL=dict(az=-14,el=20,at=(120,-60,10),dist=800,width=130))
+KEY,RIM,SIDE,FILL,ENV,EXPO=34000,14000,5000,4500,.44,.16
+def lamps(v):
+    """왼쪽 위 큰 창문 빛, 뒤 가장자리 빛, 약한 채움. 보는 방향을 따라 돈다"""
+    at=np.array(v['at'],float); a,e=math.radians(v['az']),math.radians(v['el']); d=np.array((math.sin(a)*math.cos(e),math.sin(e),math.cos(a)*math.cos(e))); r=np.array((math.cos(a),0,-math.sin(a))); u=np.cross(d,r); L=lambda x,y,z: tuple(at+r*x+u*y+d*z); area(L(-430,430,300),at,300,KEY,(1,.955,.90)); area(L(520,120,90),at,240,SIDE,(.88,.94,1)); area(L(60,-120,640),at,480,FILL); area(L(140,420,-440),at,430,RIM,(1,.98,.95))
+def clay(): m=bpy.data.materials.new('clay'); m.use_nodes=True; b=m.node_tree.nodes['Principled BSDF']; b.inputs['Base Color'].default_value=(.42,.36,.32,1); b.inputs['Roughness'].default_value=.38; return m
+def obj(name,V,F,uv,m,normals=None):
+    q=None if uv is None else np.asarray(uv,float).reshape(-1,2).copy()
+    if q is not None: q[:,1]=1-q[:,1]
+    o=mesh(name,V,F,q,(m,)); o.data.shade_smooth()
+    if normals is not None: o.data.normals_split_custom_set_from_vertices(np.asarray(normals,np.float32).tolist())
+    return o
+TX='/home/claude/work/sg/s2/tex/'
+def skin3(side,nail=False,ex=.0):
+    m=bpy.data.materials.new('skin'+side+('n' if nail else '')); m.use_nodes=True; n,l=m.node_tree.nodes,m.node_tree.links; b=n['Principled BSDF']; out=n['Material Output']; c=tex(n,TX+side+'_color.png','sRGB'); o=tex(n,TX+side+'_orm.png','Non-Color'); hi=tex(n,TX+side+'_height.png','Non-Color'); hi.interpolation='Cubic'; sp=n.new('ShaderNodeSeparateColor'); l.new(o.outputs[0],sp.inputs[0])
+    col=c.outputs[0]; mx=n.new('ShaderNodeMix'); mx.data_type='RGBA'; mx.blend_type='MULTIPLY'; mx.inputs[0].default_value=.65; l.new(col,mx.inputs[6]); g=n.new('ShaderNodeCombineColor'); [l.new(sp.outputs[0],g.inputs[k]) for k in range(3)]; l.new(g.outputs[0],mx.inputs[7]); col=mx.outputs[2]
+    # 눌린 살은 핏기가 빠져 옅어지고 둘레는 조금 붉어진다
+    for nm,tint,f in (('press',(1.13,1.17,1.10,1),1.),('ring',(1.02,.94,.94,1),.8)):
+        a=n.new('ShaderNodeAttribute'); a.attribute_name=nm; q=n.new('ShaderNodeMix'); q.data_type='RGBA'; q.blend_type='MULTIPLY'; k=n.new('ShaderNodeMath'); k.operation='MULTIPLY'; k.inputs[1].default_value=f; l.new(a.outputs['Fac'],k.inputs[0]); l.new(k.outputs[0],q.inputs[0]); l.new(col,q.inputs[6]); q.inputs[7].default_value=tint; col=q.outputs[2]
+    l.new(col,b.inputs['Base Color']); l.new(sp.outputs[1],b.inputs['Roughness']); d=n.new('ShaderNodeDisplacement'); d.inputs['Midlevel'].default_value=.5; d.inputs['Scale'].default_value=2*S; l.new(hi.outputs[0],d.inputs['Height']); l.new(d.outputs[0],out.inputs['Displacement'])
+    b.subsurface_method='RANDOM_WALK_SKIN' if not nail else 'RANDOM_WALK'; b.inputs['Subsurface Weight'].default_value=.85 if not nail else .35; b.inputs['Subsurface Radius'].default_value=(1.,.34,.16); b.inputs['Subsurface Scale'].default_value=.16 if not nail else .05; b.inputs['Specular IOR Level'].default_value=.42 if not nail else .40
+    if nail: b.inputs['Coat Weight'].default_value=.10; b.inputs['Coat Roughness'].default_value=.22; m.displacement_method='BUMP'
+    else: m.displacement_method='BOTH'; a=n.new('ShaderNodeAttribute'); a.attribute_name='fade'; tr=n.new('ShaderNodeBsdfTransparent'); ms=n.new('ShaderNodeMixShader'); l.new(a.outputs['Fac'],ms.inputs[0]); l.new(tr.outputs[0],ms.inputs[1]); l.new(b.outputs[0],ms.inputs[2]); l.new(ms.outputs[0],out.inputs[0])
+    return m
+def attr(o,name,v): a=o.data.attributes.new(name,'FLOAT','POINT'); a.data.foreach_set('value',np.asarray(v,np.float32))
+def scene3(L,R,kind='clay',fade=(206,258)):
+    reset(); world(); f=Fine('web'); ms=clay(); mn=clay(); mn.node_tree.nodes['Principled BSDF'].inputs['Roughness'].default_value=.22; mn.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value=(.5,.36,.33,1)
+    for s,p in (('L',L),('R',R)):
+        up=[1-int(c) for c in p]; Y,F,U,N=f.surf(s,up)
+        if kind!='clay': ms,mn=skin3(s),skin3(s,True)
+        o=obj('hand'+s,Y,F,U,ms); t=np.clip((fade[1]-f.along)/(fade[1]-fade[0]),0,1); attr(o,'fade',t*t*(3-2*t)); attr(o,'press',f.press[0]); attr(o,'ring',f.press[1])
+        for k,(V,Fn,u,nn) in N.items():
+            q=obj('nail'+s+k,V,Fn,u[Fn.ravel()],mn,nn); q.visible_shadow=False; i=('index','middle','ring').index(k) if k in ('index','middle','ring') else -1; dn=i>=0 and up[i]==0; nl=f.NL[k]; z=f.pl[k][0][:,2]; w=np.clip((nl.zf+4.6-z)/2.6,0,1); attr(q,'press',(w*w*(3-2*w)*.75 if dn else 0*z)); attr(q,'ring',0*z)
+    tube()
+def shots(name,views,w,h,spp):
+    for v in views.split(','):
+        for o in list(bpy.data.objects):
+            if o.type in ('CAMERA','LIGHT'): bpy.data.objects.remove(o)
+        camera(S2.VIEW[v],int(w),int(h)); [bpy.data.objects.remove(o) for o in list(bpy.data.objects) if o.type=='LIGHT']; lamps(S2.VIEW[v]); bpy.context.scene.world.node_tree.nodes['Background'].inputs[1].default_value=ENV; bpy.context.scene.view_settings.exposure=EXPO; render(f'{OUT}{name}_{v}.png',int(spp))
+if __name__=='__main__': name,L,R,views,w,h,spp,kind=(sys.argv[1:]+['clay'])[:8]; scene3(L,R,kind); shots(name,views,w,h,spp)

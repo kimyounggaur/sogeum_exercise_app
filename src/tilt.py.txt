@@ -1,0 +1,11 @@
+import base as B, sys, json
+from solve import *
+from wrist import bend
+from wrist2 import DIR
+from check import measure
+kind=sys.argv[1]; h=SG(); O,at=B.fitted(kind); w=World(-1); res=[]
+for px in (-.25,-.38,-.5,-.62):
+    for yaw in (-20,-30):
+        o=copy.deepcopy(O['L']); o['palmDir']=(px,.88,.32); o['backDir']=(.1,.36,-.92); o['yaw']={k:yaw for k in o['yaw']}; g=Grip(h,w,o); q=start(o); G0=frame(o['palmDir'],o['backDir'],at['L'],h); v=np.r_[np.zeros(6),[get(q,b,a) for b,a in VAR]]
+        for st in (0,1,2): v,c=lm(lambda x:g(x,q,G0,st),v,STEP,60)
+        q1=put(q,v[6:]); G1=place(v,G0,g.piv); W=(G1@np.r_[h.fk(q1)[h.jid['wrist']][:3,3]*1000,1])[:3]; E=W+255*unit(np.array(DIR['L'])*[-1,1,1]); _,_,a,raw=bend(h,q1,G1,E); m=measure(h,q1,G1,-1,{'index':1,'middle':2,'ring':3})[0]; ok=min(m[f'{k}공']['sealed'] for k in (1,2,3)); res.append((c,raw,q1,G1)); print(px,yaw,'cost',round(c),'손목',raw.round(1),'밀폐',ok,'관속',m['padIn'],m['otherIn'],'겹침',m['fingers'],'새끼',m['touch']['pinky'])

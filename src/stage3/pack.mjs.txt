@@ -1,0 +1,16 @@
+// 앱용 압축: 정점 차례 고치기 -> 양자화 -> meshopt. 뼈 무게와 위치의 오차를 0.03mm 안으로 둔다
+import { NodeIO } from '@gltf-transform/core'; import { ALL_EXTENSIONS, EXTMeshoptCompression, KHRMeshQuantization } from '@gltf-transform/extensions';
+import { reorder, quantize, prune, dedup } from '@gltf-transform/functions'; import { MeshoptEncoder, MeshoptDecoder } from 'meshoptimizer'; import fs from 'node:fs';
+const [, , src, dst, mode = 'meshopt'] = process.argv; await MeshoptEncoder.ready; await MeshoptDecoder.ready;
+const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder, 'meshopt.decoder': MeshoptDecoder });
+const doc = await io.read(src), root = doc.getRoot(), names = root.listNodes().map((n) => n.getName()).sort().join('|');
+await doc.transform(reorder({ encoder: MeshoptEncoder, target: 'size' }), quantize({ pattern: /^(POSITION|NORMAL|TEXCOORD)(_\d+)?$/, patternTargets: /^(POSITION|NORMAL)$/, quantizePosition: 14, quantizeNormal: 10, quantizeTexcoord: 14, quantizationVolume: 'mesh' }));
+// 클립의 값도 줄인다: 회전은 16비트 정수, 모양의 세기는 16비트
+for (const a of root.listAnimations()) for (const s of a.listSamplers()) {
+  const o = s.getOutput(); if (!o || o.getComponentType() !== 5126 || o.getNormalized()) continue; const v = o.getArray(); let lo = 0, hi = 0; for (const x of v) { if (x < lo) lo = x; if (x > hi) hi = x; }
+  if (hi > 1.00001 || lo < -1.00001) continue; const q = new Int16Array(v.length); for (let i = 0; i < v.length; i++) q[i] = Math.round(Math.max(-1, Math.min(1, v[i])) * 32767); o.setArray(q).setNormalized(true);
+}
+doc.createExtension(KHRMeshQuantization).setRequired(true);
+if (mode === 'meshopt') doc.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.QUANTIZE });
+await io.write(dst, doc); const after = root.listNodes().map((n) => n.getName()).sort().join('|'); console.log(dst.split('/').pop(), (fs.statSync(dst).size / 1e6).toFixed(2) + 'MB', '노드 이름 그대로인가', names === after, '확장', root.listExtensionsUsed().map((e) => e.extensionName).join(','));
+if (names !== after) console.log(after);

@@ -1,0 +1,48 @@
+"""구상 화면용 자료: 두 손(가벼운 손), 손가락마다 든 모양의 차이, 그늘. 정수로 줄여 base64 글자로"""
+import json, base64, struct, numpy as np, sys
+from solve import *
+from embreex import rtcore_scene as rs
+from embreex.mesh_construction import TriangleMesh
+from scipy.spatial import cKDTree
+h=SG(); f3=('index','middle','ring'); Q=64.
+uv=h.UV/65535. if h.UV.max()>1.5 else h.UV
+key=np.round(h.rest*1e5).astype(int); _,first,inv=np.unique(key,axis=0,return_index=True,return_inverse=True); inv=inv.ravel()
+def normals(X,F):
+    n=np.cross(X[F[:,1]]-X[F[:,0]],X[F[:,2]]-X[F[:,0]]); s=np.zeros((inv.max()+1,3)); [np.add.at(s,inv[F[:,k]],n) for k in range(3)]; s/=np.linalg.norm(s,axis=1,keepdims=True)+1e-12; return s[inv]
+_d=np.random.default_rng(5).normal(size=(56,3)); _d/=np.linalg.norm(_d,axis=1,keepdims=True)
+def ao(P,N,scene,far=70.,eps=.25):
+    """코사인 무게의 그늘: 1 = 트임"""
+    d=_d[None]+N[:,None]*1.0; d/=np.linalg.norm(d,axis=2,keepdims=True); O=np.repeat((P+N*eps)[:,None],len(_d),1).reshape(-1,3); q=scene.run(O.astype(np.float32),d.reshape(-1,3).astype(np.float32),output=1); t=np.where(q['primID']>=0,np.clip(q['tfar']/far,0,1),1.); return t.reshape(len(P),-1).mean(1)
+def scene(ms):
+    S=rs.EmbreeScene(); [TriangleMesh(S,v.astype(np.float32),f.astype(np.int32)) for v,f in ms]; return S
+blob=bytearray(); head={}
+def put_(name,a,t):
+    a=np.ascontiguousarray(a).astype(t); 
+    while len(blob)%4: blob.append(0)
+    head[name]=[t.replace('<',''),len(blob),int(a.size)]; blob.extend(a.tobytes())
+w=h.G0[h.jid['wrist']][:3,3]; fo=h.G0[h.jid['forearm']][:3,3]; along=((h.rest-w)@((fo-w)/np.linalg.norm(fo-w)))*1000
+put_('uv',np.round(uv*65535),'<u2'); put_('index',h.F,'<u2'); put_('along',np.clip(along,0,127),'u1')
+meta={}
+for kind in ('trad','pvc'):
+    TB.use(kind); D=json.load(open(f'../out/arms_{kind}.json')); z=np.load(f'../out/tube_{kind}_web.npz'); TV,TF=z['V'],z['F']; P={}
+    for s in 'LR':
+        sg=np.array([-1 if s=='L' else 1,1,1]); F=h.F[:,::-1] if s=='L' else h.F; M=np.array(D[s+'111']['matrix']); q0=D[s+'111']['pose']; run=lambda q:h.run(q,M,np.arange(h.n))[0]*sg; b=run(q0); one=[]
+        for f in f3:
+            q=copy.deepcopy(q0)
+            for k in (1,2,3): q[J(f,k)]=D[s+'000']['pose'][J(f,k)]
+            one.append(run(q))
+        P[s]=(b,one,F,b+sum(o-b for o in one))
+    shut=scene([(TV,TF)]+[(P[s][0],P[s][2]) for s in 'LR']); openS=scene([(TV,TF)]+[(P[s][3],P[s][2]) for s in 'LR'])
+    for s in 'LR':
+        b,one,F,al=P[s]; nb=normals(b,F); a0=ao(b,nb,shut); a1=ao(al,normals(al,F),openS); put_(f'{kind}{s}p',np.round(b*Q),'<i2'); put_(f'{kind}{s}n',np.round(nb*127),'i1'); put_(f'{kind}{s}a',np.round(a0*255),'u1')
+        fam=h.fam
+        for i,(f,o) in enumerate(zip(f3,one)):
+            m=np.where(np.linalg.norm(o-b,axis=1)>.02)[0]; no=normals(o,F); near=np.linalg.norm(o-b,axis=1)[m]; share=np.clip(near/6,0,1); put_(f'{kind}{s}{i}i',m,'<u2'); put_(f'{kind}{s}{i}p',np.round((o-b)[m]*Q),'<i2'); put_(f'{kind}{s}{i}n',np.clip(np.round((no-nb)[m]*63),-127,127),'i1'); put_(f'{kind}{s}{i}a',np.clip(np.round((a1-a0)[m]*share*127),-127,127),'i1')
+        print(kind,s,'움직이는 정점',[int(head[f'{kind}{s}{i}i'][2]) for i in range(3)])
+    # 관: 겉과 안을 나눠 담는다. 겉은 그림 좌표를 화면에서 계산한다
+    C=TV[TF]; fn=np.cross(C[:,1]-C[:,0],C[:,2]-C[:,0]); fn/=np.linalg.norm(fn,axis=1,keepdims=True)+1e-12; o=z['outer']; vn=np.zeros_like(TV)
+    for k in range(3): np.add.at(vn,TF[o][:,k],fn[o])
+    vn/=np.linalg.norm(vn,axis=1,keepdims=True)+1e-12; used=np.unique(TF[o]); mp=np.full(len(TV),-1); mp[used]=np.arange(len(used)); OV,ON,OF=TV[used],vn[used],mp[TF[o]]; a0=ao(OV,ON,shut); a1=ao(OV,ON,openS); hx=np.array([TB.HOLES[k][0] for k in range(1,7)]); near=np.abs(OV[:,0][:,None]-hx).argmin(1); IV=TV[TF[~o]].reshape(-1,3); IN=np.repeat(fn[~o],3,0)
+    put_(f'{kind}Tp',np.round(OV*Q),'<i2'); put_(f'{kind}Tn',np.round(ON*127),'i1'); put_(f'{kind}Ti',OF,'<u2'); put_(f'{kind}Ta',np.round(a0*255),'u1'); put_(f'{kind}Tb',np.round(a1*255),'u1'); put_(f'{kind}Tk',near,'u1'); put_(f'{kind}Ip',np.round(IV*Q),'<i2'); put_(f'{kind}In',np.round(IN*127),'i1')
+    meta[kind]=dict(holes=[list(map(float,TB.HOLES[k])) for k in range(1,9)],left=float(TB.LEFT_END),right=float(TB.RIGHT_END),top=[round(float(TB.radius(TB.HOLES[k][0])),2) for k in range(1,9)])
+H=json.dumps(dict(q=Q,arrays=head,kinds=meta)).encode(); H+=b' '*((4-len(H)%4)%4); raw=struct.pack('<I',len(H))+H+bytes(blob); open('../out/hands.bin','wb').write(raw); open('../out/hands.txt','w').write(base64.b64encode(raw).decode()); import gzip; print('자료',len(raw)//1024,'KB, 글자',len(raw)*4//3//1024,'KB, 압축하면',len(gzip.compress(raw))//1024,'KB')

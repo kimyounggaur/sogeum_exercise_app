@@ -1,0 +1,49 @@
+"""그림 위 텍셀마다 살 표면의 자리(mm), 크기, 마디 좌표, 늘어남을 구한다. 왼손과 오른손의 쥔 자세에서 살이 얼마나 늘거나 접히는지도 여기서 잰다"""
+import sys, os; sys.path[:0]=["/home/claude/work/sg/src","/home/claude/work/sg/s1","/home/claude/work/sg/s2"]; os.chdir("/home/claude/work/sg/src")
+import numpy as np, numba as nb, json, scipy.sparse as sp
+from nails import *
+import state as ST
+@nb.njit(cache=True,fastmath=True)
+def raster(uv,F,N):
+    tid=np.full((N,N),-1,np.int32); bc=np.zeros((N,N,2),np.float32)
+    for f in range(len(F)):
+        x0,y0=uv[F[f,0],0]*N-.5,uv[F[f,0],1]*N-.5; x1,y1=uv[F[f,1],0]*N-.5,uv[F[f,1],1]*N-.5; x2,y2=uv[F[f,2],0]*N-.5,uv[F[f,2],1]*N-.5; d=(y1-y2)*(x0-x2)+(x2-x1)*(y0-y2)
+        if abs(d)<1e-9: continue
+        for y in range(max(0,int(np.floor(min(y0,y1,y2)))),min(N,int(np.ceil(max(y0,y1,y2)))+1)):
+            for x in range(max(0,int(np.floor(min(x0,x1,x2)))),min(N,int(np.ceil(max(x0,x1,x2)))+1)):
+                a=((y1-y2)*(x-x2)+(x2-x1)*(y-y2))/d; b=((y2-y0)*(x-x2)+(x0-x2)*(y-y2))/d
+                if a>=-1e-4 and b>=-1e-4 and a+b<=1.0001: tid[y,x]=f; bc[y,x,0]=a; bc[y,x,1]=b
+    return tid,bc
+@nb.njit(parallel=True,cache=True,fastmath=True)
+def interp(tid,bc,F,A):
+    N=tid.shape[0]; K=A.shape[1]; out=np.zeros((N,N,K),np.float32)
+    for y in nb.prange(N):
+        for x in range(N):
+            f=tid[y,x]
+            if f<0: continue
+            a,b=bc[y,x,0],bc[y,x,1]; c=1-a-b
+            for k in range(K): out[y,x,k]=a*A[F[f,0],k]+b*A[F[f,1],k]+c*A[F[f,2],k]
+    return out
+class Map:
+    def __init__(m,N=4096):
+        m.N=N; m.h=h=SG('../hand2/web'); mt=h.meta; m.nt=mt['skinTriangles']; m.F=h.F[:m.nt].astype(np.int64); m.uv=(h.UV/65535. if h.UV.max()>1.5 else h.UV).astype(np.float64); m.P0=h.rest*1000; m.tid,m.bc=raster(m.uv,m.F,N); m.inside=m.tid>=0; F=m.F; P=m.P0
+        e1,e2=P[F[:,1]]-P[F[:,0]],P[F[:,2]]-P[F[:,0]]; u1,u2=(m.uv[F[:,1]]-m.uv[F[:,0]])*N,(m.uv[F[:,2]]-m.uv[F[:,0]])*N; det=u1[:,0]*u2[:,1]-u1[:,1]*u2[:,0]; det=np.where(np.abs(det)<1e-9,1e-9,det); m.dPdu=(e1*u2[:,1:2]-e2*u1[:,1:2])/det[:,None]; m.dPdv=(e2*u1[:,0:1]-e1*u2[:,0:1])/det[:,None]; m.su=1/np.maximum(np.linalg.norm(m.dPdu,axis=1),1e-4); m.sv=1/np.maximum(np.linalg.norm(m.dPdv,axis=1),1e-4)      # 1mm가 몇 텍셀(가로, 세로)
+        m.S=S=Skin(h); m.inv=S.inv; m.arm=h.fam=='forearm'; m.isarm=m.F.min(1)>=mt['forearmStart']; m.joint={n:h.G0[h.jid[n]][:3,3]*1000 for n in h.names}; m.NL=make(SG('../hand/web'))
+    def lay(m,A): A=np.asarray(A,np.float32); return interp(m.tid,m.bc,m.F,A if A.ndim==2 else A[:,None])[...,0 if A.ndim==1 else slice(None)]
+    def axes(m):
+        """정점마다 손가락 방향(손끝 쪽)과 손바닥 방향: 뼈 무게로 섞는다"""
+        h=m.h; Z=np.stack([-h.G0[j][:3,2] for j in range(len(h.names))]); Y=np.stack([-h.G0[j][:3,1] for j in range(len(h.names))]); a=(h.W[:,:,None]*Z[h.J]).sum(1); p=(h.W[:,:,None]*Y[h.J]).sum(1); return a/np.linalg.norm(a,axis=1,keepdims=True),p/np.linalg.norm(p,axis=1,keepdims=True)
+    def stretch(m,side):
+        """쥔 자세에서 살이 늘어난 정도(1 = 편 손). 손가락 방향과 가로 방향"""
+        h=m.h; b=ST.Body.__new__(ST.Body); b.h=h; b.S=m.S; b.D=json.load(open('/home/claude/work/sg/s1/shapes2_trad.json')); b.cache={}; Q=b.raw(side)[m.inv]; F=m.F; P=m.P0; a,_=m.axes(); e1,e2=P[F[:,1]]-P[F[:,0]],P[F[:,2]]-P[F[:,0]]; E1,E2=Q[F[:,1]]-Q[F[:,0]],Q[F[:,2]]-Q[F[:,0]]; n=np.cross(e1,e2); A=np.linalg.norm(n,axis=1); n/=np.maximum(A,1e-9)[:,None]; t=a[F].mean(1); t-=n*(t*n).sum(1,keepdims=True); t/=np.maximum(np.linalg.norm(t,axis=1,keepdims=True),1e-9); s=np.cross(n,t); g11,g12,g22=(e1*e1).sum(1),(e1*e2).sum(1),(e2*e2).sum(1); dt=np.maximum(g11*g22-g12**2,1e-12); L=[]
+        for d in (t,s): c1,c2=(d*e1).sum(1),(d*e2).sum(1); al=(g22*c1-g12*c2)/dt; be=(g11*c2-g12*c1)/dt; L.append(np.linalg.norm(al[:,None]*E1+be[:,None]*E2,axis=1))
+        K=m.S.n; fk=m.inv[F]; w=np.zeros(K); v=np.zeros((K,2)); [np.add.at(w,fk[:,i],A) for i in range(3)]; [np.add.at(v,fk[:,i],np.stack(L,1)*A[:,None]) for i in range(3)]; v/=np.maximum(w,1e-9)[:,None]; v[w==0]=1
+        for _ in range(3): v=.5*v+.5*(m.S.A@v)
+        return v[m.inv]
+if __name__=='__main__':
+    import time, cv2; t=time.time(); m=Map(); print('자리',round(time.time()-t,1),'s 안쪽',round(m.inside.mean()*100,1),'%'); s=m.su[m.tid[m.inside]]; s2=m.sv[m.tid[m.inside]]; arm=m.isarm[m.tid[m.inside]]; print('1mm 텍셀: 손',np.median(s[~arm]).round(1),np.median(s2[~arm]).round(1),'아래팔',np.median(s[arm]).round(1),np.median(s2[arm]).round(1))
+    for side in 'LR':
+        v=m.stretch(side); o=m.lay(v)[::4,::4]; c=np.clip((o-.5)/1.,0,1); c[~m.inside[::4,::4]]=0; cv2.imwrite(f'/home/claude/work/sg/s2/str_{side}.png',np.hstack([cv2.applyColorMap((c[...,0]*255).astype(np.uint8),cv2.COLORMAP_JET),cv2.applyColorMap((c[...,1]*255).astype(np.uint8),cv2.COLORMAP_JET)]))
+        for f,k in (('index','intermediate'),('middle','intermediate'),('ring','intermediate'),('pinky','intermediate'),('index','proximal'),('ring','proximal')):
+            j=m.joint[f'{f}-finger-phalanx-{k}']; a,p=m.axes(); r=m.P0-j; al=np.abs((r*a).sum(1)); near=(al<4)&(np.linalg.norm(r,axis=1)<14)&(m.h.fam==f)&(np.arange(m.h.n)<m.h.meta['handVertices']); d=near&((r*p).sum(1)<-4); b=near&((r*p).sum(1)>4); print(side,f,k,'손등 쪽',np.median(v[d,0]).round(2),'손바닥 쪽',np.median(v[b,0]).round(2),end=' | ')
+        print()

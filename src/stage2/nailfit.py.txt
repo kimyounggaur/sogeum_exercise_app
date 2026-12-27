@@ -1,0 +1,25 @@
+"""손톱 자리 재기: 끝마디 틀(x 가로, y 등 쪽, -z 손끝 쪽, mm)에서 살의 높이 지도 -> 손톱 바닥 곡면과 윤곽"""
+import sys, os; sys.path[:0]=["/home/claude/work/sg/src","/home/claude/work/sg/s1"]; os.chdir("/home/claude/work/sg/src")
+import numpy as np, json, trimesh
+from solve import SG
+from press import Skin
+from embreex import rtcore_scene as rs
+from embreex.mesh_construction import TriangleMesh
+from scipy.sparse.csgraph import connected_components
+import scipy.sparse as sp
+FN=('thumb','index','middle','ring','pinky'); BN={f:('thumb-phalanx-distal' if f=='thumb' else f'{f}-finger-phalanx-distal') for f in FN}
+def nail_faces(h): uv=h.UV/65535. if h.UV.max()>1.5 else h.UV; c=uv[h.F].mean(1); return (c[:,0]<.066)&(c[:,1]<.32)
+TX=[(0,0),(1,0),(2,0),(3,0),(4,0),(0,1),(1,1),(2,1),(0,2),(1,2),(2,2),(0,3)]
+def poly(x,z): return np.stack([x**i*z**j for i,j in TX],-1)
+def fit(h):
+    P=h.rest*1000; nf=nail_faces(h); S=Skin(h); fk=S.inv[h.F]; Xk=P[S.first]; skinF=fk[~nf]; u=np.unique(skinF); mp=np.full(S.n,-1); mp[u]=np.arange(len(u)); V,F=trimesh.remesh.subdivide_loop(Xk[u],mp[skinF],1); sc=rs.EmbreeScene(); TriangleMesh(sc,V.astype(np.float32),F.astype(np.int32)); A=sp.coo_matrix((np.ones(nf.sum()*2),(np.r_[fk[nf][:,0],fk[nf][:,1]],np.r_[fk[nf][:,1],fk[nf][:,2]])),(S.n,S.n)); lab=connected_components(A,False)[1]; nv=np.unique(fk[nf]); out={}
+    for f in FN:
+        G=h.G0[h.jid[BN[f]]]; o,R=G[:3,3]*1000,G[:3,:3]; q=(Xk[nv]-o)@R; m=(np.abs(q[:,0])<9)&(np.abs(q[:,1])<9)&(q[:,2]<0)&(q[:,2]>-30); cc=np.bincount(lab[nv[m]]).argmax(); q=q[lab[nv]==cc]; xc=(q[:,0].min()+q[:,0].max())/2; W0=(np.ptp(q[:,0]))/2; z0,z1=q[:,2].min(),q[:,2].max()
+        x=np.arange(-10,10.01,.1); z=np.arange(z0-3,z1+8,.1); X,Z=np.meshgrid(x,z); Q=np.stack([X,np.full_like(X,16.),Z],-1).reshape(-1,3)@R.T+o; r=sc.run(Q.astype(np.float32),np.repeat((-R[:,1])[None],len(Q),0).astype(np.float32),output=1); Y=np.where(r['primID']>=0,16-r['tfar'],np.nan).reshape(X.shape); Y[Y<-4]=np.nan
+        ins=(np.abs(X-xc)<W0-1.3)&(Z>z0+2.2)&(Z<z1-2.6)&~np.isnan(Y); zc=(z0+z1)/2; c=np.linalg.lstsq(poly(X[ins]-xc,(Z[ins]-zc)/6),Y[ins],rcond=None)[0]; B=poly(X-xc,(Z-zc)/6)@c; res=np.abs(Y-B)[ins].max(); mid=np.argmin(np.abs(x-xc)); col=Y[:,mid]-B[:,mid]; zz=z[(z>zc)&(col>.25)]; zp=zz.min() if len(zz) else z1-1; tip=np.nanmin(np.where(np.isnan(Y),np.nan,Z)[:,np.abs(x-xc)<1]); out[f]=dict(xc=xc,W0=W0,z0=z0,z1=z1,zc=zc,c=c,zp=zp,tip=tip,X=X,Z=Z,Y=Y,B=B,plate=q,o=o,R=R); print(f,'가운데',xc.round(2),'반폭',W0.round(2),'옛 판 z',z0.round(1),z1.round(1),'덮개살 턱',zp.round(1),'손끝',tip.round(1),'바닥 맞춤 오차',res.round(3))
+    return out
+if __name__=='__main__':
+    h=SG('../hand/web'); o=fit(h); import matplotlib; matplotlib.use('Agg'); import matplotlib.pyplot as plt; fg,a=plt.subplots(2,5,figsize=(25,12))
+    for k,f in enumerate(FN):
+        d=o[f]; D=d['Y']-d['B']; im=a[0,k].imshow(np.clip(D,-.6,.6),extent=[-10,10,d['Z'].max(),d['Z'].min()],cmap='coolwarm'); a[0,k].plot(d['plate'][:,0],d['plate'][:,2],'k.',ms=1); a[0,k].set_title(f); a[0,k].grid(alpha=.3); mid=np.argmin(abs(d['X'][0]-d['xc'])); a[1,k].plot(d['Z'][:,mid],d['Y'][:,mid],'k'); a[1,k].plot(d['Z'][:,mid],d['B'][:,mid],'r:'); i=np.argmin(abs(d['Z'][:,0]-d['zc'])); a[1,k].plot(d['X'][i]+d['zc'],d['Y'][i]-6,'k'); a[1,k].plot(d['X'][i]+d['zc'],d['B'][i]-6,'r:'); a[1,k].set_ylim(-8,9); a[1,k].grid(alpha=.3)
+    plt.tight_layout(); plt.savefig('/home/claude/work/sg/s2/nailmap.png',dpi=55)

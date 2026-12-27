@@ -1,0 +1,32 @@
+"""1단계 기준 자세: 손바닥 방향과 손가락 기울기를 국악원 사진 3·6·7에서 잰 값으로 준다. 왼손은 x를 뒤집은 세계"""
+import sys, os; sys.path.insert(0,'/home/claude/work/sg/src'); os.chdir('/home/claude/work/sg/src')
+from solve import *
+from check import measure
+h=SG(); D='/home/claude/work/sg/'
+P=json.load(open(D+'s1/icp.json'))
+def mix(a,b,w,k): v=(1-w)*np.array(P[a][k])+w*np.array(P[b][k]); return unit(v)
+def frames(w=(.5,.5)):
+    L=mix('6L','3L',w[0],'palm'),mix('6L','3L',w[0],'back'); R=mix('7R','3R',w[1],'palm'),mix('7R','3R',w[1],'back'); return L,R
+(Lp,Lb),(Rp,Rb)=frames((.6,.4)); m=np.array([-1,1,1])
+OPT={}
+OPT['R']=dict(cover={'index':4,'middle':5,'ring':6},side=1,near=dict(index=.12,middle=.12,ring=.12),pitch=dict(index=-8,middle=-8,ring=-4),yaw=dict(index=6,middle=4,ring=0),thumb=(203.,-1.),thumbUp=.7,thumbDir=(-.6,.4,-.7),pinky=(283.,8.),baseGap=(8.,60.),palmDir=tuple(Rp),backDir=tuple(Rb),easy=easy((-32,-36,-36,-30),(-36,-40,-30,-34),(-14,-18,-16,-10),yaw=(5,2,-2,-12)),pivot=(236.,13.,0.))
+OPT['L']=dict(cover={'index':1,'middle':2,'ring':3},side=-1,near=dict(index=.3,middle=.3,ring=.3),pitch=dict(index=-18,middle=-26,ring=-6),yaw=dict(index=-40,middle=-36,ring=-32),thumb=(-108.,3.),pinkyAt=(-190.,17.,-13.),thumbUp=.6,thumbDir=(.85,.35,.4),pinky=None,pinkyClear=4.,baseGap=(-.2,3.5),palmDir=tuple(Lp*m),backDir=tuple(Lb*m),easy=easy((-6,-18,-34,-30),(-76,-68,-40,-32),(-26,-30,-14,-10),yaw=(-12,-8,-4,-10)),pivot=(-152.,13.,0.))
+AT={'R':(236.,-14.,66.),'L':(-114.,-6.,-44.)}
+KIND=os.environ.get('SG_KIND','trad')
+if KIND!='trad':
+    H_=TB.HOLES; OPT['R'].update(thumb=(H_[4][0]-5.,-1.),pinky=(H_[6][0]+16.6,8.),pivot=(H_[5][0],12.,0.)); OPT['L'].update(thumb=(-(H_[1][0]-19.6),3.),pinkyAt=(-(H_[3][0]+11.),16.,-13.),pivot=(-H_[2][0],12.,0.)); AT={'R':(H_[5][0],-14.,66.),'L':(-H_[1][0]+11.6,-6.,-44.)}
+def solve1(s,o,at,n=70,verbose=True,stages=(0,1,2)):
+    w=World(1 if s=='R' else -1); g=Grip(h,w,o); q=start(o); G0=frame(o['palmDir'],o['backDir'],at,h); v=np.r_[np.zeros(6),[get(q,b,a) for b,a in VAR]]; C=[]
+    for st in stages: v,c=lm(lambda x:g(x,q,G0,st),v,STEP,n); C.append(round(c,1))
+    return put(q,v[6:]),place(v,G0,g.piv),C
+def tell(s,q,G,C=None):
+    f=np.array([-1 if s=='L' else 1,1,1.]); F=h.fk(q); H=(G[:3,:3]@F[h.jid['wrist']][:3,:3])*f[:,None]; cov={'R':{'index':4,'middle':5,'ring':6},'L':{'index':1,'middle':2,'ring':3}}[s]
+    m=measure(h,q,G,1 if s=='R' else -1,cov)[0]; print(s,'비용',C,'손끝 방향',(-H[:,2]).round(2),'손등',H[:,1].round(2),'밀폐',[m[f'{k}공']['sealed'] for k in cov.values()],'눌림',[m[f'{k}공']['deepest'] for k in cov.values()],'지문면',m['padIn'],'다른 살',m['otherIn'],'겹침',m['fingers'],'한계',m['limit'],'닿음',m['touch'])
+    print('  ',{b.replace('-finger-phalanx','').replace('intermediate','i').replace('proximal','p').replace('distal','d'):[round(x) for x in a] for b,a in q.items()}); return m
+def pinch(s,q,G):
+    b=T3[2]; F=h.fk(q); A=G[:3,:3]@F[h.jid[b]][:3,:3]; f=np.array([-1 if s=='L' else 1,1,1.]); X,_=h.run(q,G,h.pad['thumb']); w=World(1 if s=='R' else -1); d=w.dist(X); print('  엄지 닿는 점',(X[d.argmin()]*f).round(1),'방향',(-A[:,2]*f).round(2))
+if __name__=='__main__':
+    out={}
+    for s in 'LR':
+        q,G,C=solve1(s,OPT[s],AT[s]); tell(s,q,G,C); pinch(s,q,G); out[s]=dict(pose=q,matrix=G.tolist())
+    json.dump(out,open(D+'s1/base2.json','w'))

@@ -1,0 +1,17 @@
+"""그림이 이름에 적힌 운지인지 따로 확인한다: 같은 카메라로 찍은 앱용 GLB 15가지와 견줘 가장 닮은 운지를 찾는다"""
+import sys,os,glob,numpy as np
+from PIL import Image
+sys.path[:0]=['/home/claude/work/sg/s3']; from notes import FING
+R='/home/claude/work/sg/s4/raw/'; Q='/home/claude/work/sg/s4/ref/'
+def lum(p,w=512,h=320):
+    a=np.asarray(Image.open(p).convert('RGBA').resize((w,h),Image.LANCZOS)).astype(float); m=a[...,3:]/255; g=(a[...,:3]*m+np.array((35,73,63))*(1-m)); return g
+def edge(g): g=g.mean(2); return np.stack([np.diff(g,axis=0)[:,:-1],np.diff(g,axis=1)[:-1]],2)
+vs=sys.argv[1].split(',') if len(sys.argv)>1 else ('v1','v2','v3','v4'); bad=[]; mg=[]
+for v in vs:
+    ref={f:lum(f'{Q}{f}_{v}.png') for f in FING}; mean=sum(ref.values())/len(ref); have=[f for f in FING if os.path.exists(f'{R}{f}_{v}.png')]; me=None
+    if len(have)<3: print(v,'그림',len(have)); continue
+    im={f:lum(f'{R}{f}_{v}.png') for f in have}; mi=sum(im.values())/len(im)            # 두 그림의 빛이 달라 평균을 빼고 바뀐 곳만 본다
+    for f in have:
+        a=(im[f]-mi).ravel(); s={g:float((a*(ref[g]-sum(ref[h] for h in have)/len(have)).ravel()).sum()/(np.linalg.norm(a)*np.linalg.norm(ref[g]-sum(ref[h] for h in have)/len(have))+1e-9)) for g in FING}; o=sorted(s,key=s.get,reverse=True); same=lambda x,y:x==y or (v=='v4' and x[:5]==y[:5]); w=[g for g in o if not same(g,o[0])]; mg.append((round(s[o[0]],3),round(s[o[0]]-s[w[0]],3),v,f)); same(o[0],f) or bad.append((v,f,o[0],round(s[f],3),round(s[o[0]],3)))      # 왼손 시점에는 6공이 화면 밖이라 6공만 다른 운지는 같은 그림이다
+    print(v,'그림',len(have),'이름과 같은 것',len(have)-sum(b[0]==v for b in bad),'가장 작은 차이',min(m for m in mg if m[2]==v)[:2],min(m[1] for m in mg if m[2]==v))
+print('틀린 것',bad)

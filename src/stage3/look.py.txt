@@ -1,0 +1,11 @@
+"""GLB를 블렌더로 불러와 2단계와 같은 조명으로 그린다. python3 look.py 파일.glb 이름 시점들 너비 높이 표본 [클립]"""
+import sys,os; sys.path[:0]=['/home/claude/work/sg/src','/home/claude/work/sg/s1','/home/claude/work/sg/s2']; os.environ.setdefault('SG_HAND','hand2'); here=os.getcwd(); os.chdir('/home/claude/work/sg/src')
+import still3 as S3, still2 as S2, bpy, math
+from mathutils import Matrix
+S2.VIEW.update(node=dict(az=14,el=30,at=(163,14,2),dist=520,width=34),hole=dict(az=20,el=44,at=(296,12,2),dist=520,width=40),mouth=dict(az=14,el=46,at=(0,12,2),dist=700,width=90),root=dict(az=-50,el=24,at=(-70,0,0),dist=800,width=110),whole=dict(az=20,el=34,at=(140,0,0),dist=1900,width=480),endr=dict(az=62,el=22,at=(362,0,0),dist=700,width=70),side=dict(az=-150,el=10,at=(220,0,0),dist=1200,width=260))
+def load(path,clip=None):
+    S2.reset(); S2.world(); before=set(bpy.data.objects); bpy.ops.import_scene.gltf(filepath=os.path.join(here,path)); new=[o for o in bpy.data.objects if o not in before]; e=bpy.data.objects.new('stage',None); bpy.context.collection.objects.link(e); e.matrix_world=Matrix.Rotation(math.radians(-90),4,'X')@Matrix.Scale(100,4)
+    for o in new:
+        if o.parent is None: o.parent=e; o.matrix_parent_inverse=Matrix.Identity(4)
+    bpy.context.view_layer.update(); return new
+if __name__=='__main__': path,name,views,w,h,spp=sys.argv[1:7]; load(path); S3.shots(name,views,w,h,spp)

@@ -1,0 +1,6 @@
+"""길어진 아래팔 검사: 관, 반대쪽 손과 팔까지의 거리(mm)"""
+import os, sys; os.environ.setdefault('SG_HAND','hand2'); sys.path[:0]=['/home/claude/work/sg/s1']
+from state import *; from scipy.spatial import cKDTree
+b=Body('web'); fam=b.S.fam; X={s:b.raw(s) for s in 'LR'}; fa=fam=='forearm'
+for s in 'LR': print(s,'아래팔과 관',TB.dist(X[s][fa]).min().round(1),'손목~팔 끝 방향',np.round((X[s][fa][X[s][fa][:,1].argmin()]),0))
+d=cKDTree(X['L']).query(X['R'])[0]; print('두 손과 두 팔 전체 최소',d.min().round(1)); print('팔끼리',cKDTree(X['L'][fa]).query(X['R'][fa])[0].min().round(1),'왼팔-오른손',cKDTree(X['L'][fa]).query(X['R'][~fa])[0].min().round(1),'오른팔-왼손',cKDTree(X['R'][fa]).query(X['L'][~fa])[0].min().round(1))

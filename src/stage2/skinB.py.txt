@@ -1,0 +1,11 @@
+"""피부 그림 2: 가는 결(두 손이 함께 씀). 손등의 그물 잔주름, 땀구멍, 손바닥과 손끝의 지문 골. 모두 살 표면의 자리(mm)에서 계산한다"""
+from skinA import *
+from ridges import field, grow
+if __name__=='__main__':
+    m=Map(N); m.scale_f=np.sqrt(m.su*m.sv); m.G0=m.h.G0; Z=np.load(TMP+'mask.npz'); inside,arm,palm,back=[Z[k] for k in ('inside','arm','palm','back')]; P=np.load(TMP+'P.npy'); m.P=P; face,along=np.load(TMP+'face.npy'),np.load(TMP+'along.npy'); mk=inside; fr=step(face,-.12,.42)*step(along,-9,7)*palm
+    warp=np.stack([value(P,mk,2.6,11+k,2) for k in range(3)],2)*.38; Q=P+warp; del warp
+    a,b,_=worley(Q,mk,1.12,7,1.,1.,1.25); l1=np.exp(-((b-a)/.125)**1.2); a,b,_=worley(Q,mk,.58,19,1.,1.,1.15); l2=np.exp(-((b-a)/.17)**1.2); del a,b; say('그물 잔주름')
+    a,_,i=worley(P,mk,1.9,41,1,1,1); pore=np.exp(-(a/.062)**2)*(i>.45); a,_,i=worley(P,mk,3.4,43,1,1,1); fol=np.exp(-(a/.055)**2)*(i>.35); del a,i; say('땀구멍과 털구멍')
+    C,S,T,amp,info=field(m,.50); on=cv2.dilate(palm.astype(np.uint8),np.ones((9,9)))>0; R=grow(m,C,S,T,on)*palm; R=blur(R,.6); say('지문 골')
+    for k,v in dict(line1=l1,line2=l2,pore=pore,fol=fol,fr=fr,amp=amp,R=R).items(): np.save(TMP+k+'.npy',np.asarray(v,np.float16))
+    np.save(TMP+'n34.npy',value(P,mk,3.4,131,3).astype(np.float16)); np.save(TMP+'n60.npy',value(P,mk,6.5,151,3).astype(np.float16)); np.save(TMP+'n05.npy',value(P,mk,.55,171,2).astype(np.float16)); np.save(TMP+'n14.npy',value(P,mk,14.,191,3).astype(np.float16)); say('얼룩 무늬')

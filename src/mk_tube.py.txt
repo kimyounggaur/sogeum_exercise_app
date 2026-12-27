@@ -1,0 +1,24 @@
+"""소금 메시: 도면 외곽 + 실제로 뚫린 취구, 지공, 관 속. 결과: ../out/tube_{hi,web}.npz (mm)"""
+import bpy, bmesh, sys, numpy as np, math
+sys.path.insert(0,'.')
+import tube as TB
+def lathe(x,r,n):
+    a=np.linspace(0,2*np.pi,n,endpoint=False)-np.pi/2; V=np.stack([np.repeat(x,n),np.outer(r,np.sin(a)).ravel(),np.outer(r,np.cos(a)).ravel()],1); i=np.arange(len(x)-1)[:,None]*n; j=np.arange(n)[None]; k=(j+1)%n; F=np.stack([(i+j).ravel(),(i+k).ravel(),(i+n+k).ravel(),(i+n+j).ravel()],1).tolist(); F+= [list(range(n))[::-1],[ (len(x)-1)*n+q for q in range(n)]]; return V,F
+def ob(name,V,F):
+    me=bpy.data.meshes.new(name); me.from_pydata(np.asarray(V).tolist(),[],F); me.update(); bm=bmesh.new(); bm.from_mesh(me); bmesh.ops.recalc_face_normals(bm,faces=bm.faces); bm.to_mesh(me); bm.free(); o=bpy.data.objects.new(name,me); bpy.context.collection.objects.link(o); return o
+def hole(cx,a,b,n,y0=1.,y1=24.):
+    t=np.linspace(0,2*np.pi,n,endpoint=False); V=np.r_[np.c_[cx+a*np.cos(t),np.full(n,y0),b*np.sin(t)],np.c_[cx+a*np.cos(t),np.full(n,y1),b*np.sin(t)]]; F=[[i,(i+1)%n,n+(i+1)%n,n+i] for i in range(n)]+[list(range(n))[::-1],list(range(n,2*n))]; return V,F
+def make(kind,seg,step,hs,tag):
+    bpy.ops.wm.read_factory_settings(use_empty=True); TB.use(kind); L,Rr=TB.LEFT_END,TB.RIGHT_END; x=np.arange(L,Rr,step); x=np.r_[x,Rr]; r=TB.radius(x).copy()
+    r[-1]-=.5; x=np.insert(x,-1,Rr-.6); r=np.insert(r,-1,TB.radius(Rr))
+    body=ob('body',*lathe(x,r,seg)); bore=7.75 if kind=='trad' else 6.575; plug=-32.7 if kind=='trad' else -20.
+    cut=[ob('bore',*lathe(np.array([plug,plug+1.,Rr+4]),np.array([bore-.6,bore,bore]),48))]+[ob(f'h{k}',*hole(c,d/2,d/2,hs)) for k,(c,d) in TB.HOLES.items()]+[ob('mouth',*hole(0,8.6 if kind=='trad' else 7.5,6.5 if kind=='trad' else 6.2,hs+16))]
+    for c in cut:
+        m=body.modifiers.new(c.name,'BOOLEAN'); m.object=c; m.operation='DIFFERENCE'; m.solver='EXACT'
+    dg=bpy.context.evaluated_depsgraph_get(); me=bpy.data.meshes.new_from_object(body.evaluated_get(dg)); bm=bmesh.new(); bm.from_mesh(me); bmesh.ops.remove_doubles(bm,verts=bm.verts,dist=1e-3); bmesh.ops.triangulate(bm,faces=bm.faces,quad_method='BEAUTY',ngon_method='BEAUTY'); bm.to_mesh(me); bm.free()
+    V=np.empty(len(me.vertices)*3); me.vertices.foreach_get('co',V); V=V.reshape(-1,3); F=np.empty(len(me.polygons)*3,int); me.polygons.foreach_get('vertices',F); F=F.reshape(-1,3)
+    # 겉(0)과 안쪽·구멍 벽(1)
+    C=V[F]; n=np.cross(C[:,1]-C[:,0],C[:,2]-C[:,0]); n/=np.linalg.norm(n,axis=1,keepdims=True)+1e-12; g=C.mean(1); rad=np.hypot(g[:,1],g[:,2]); radial=(n[:,1]*g[:,1]+n[:,2]*g[:,2])/np.maximum(rad,1e-6); out=(np.abs(rad-TB.radius(g[:,0]))<.8)&(radial>.6)|((np.abs(n[:,0])>.9)&(rad>bore+.2)&((g[:,0]<L+1)|(g[:,0]>Rr-1.2)))|((g[:,0]>Rr-1.2)&(radial>.3)&(rad>bore+1))
+    np.savez(f'../out/tube_{kind}_{tag}.npz',V=V,F=F,outer=out); e=np.sort(np.concatenate([F[:,[0,1]],F[:,[1,2]],F[:,[2,0]]]),1); _,c=np.unique(e,axis=0,return_counts=True); print(kind,tag,'정점',len(V),'삼각형',len(F),'겉',out.sum(),'열린 모서리',(c!=2).sum())
+for k in ('trad','pvc'): make(k,64,2.4 if k=='trad' else 8.,28,'web')
+make('trad',160,1.,64,'hi')

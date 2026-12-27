@@ -1,0 +1,31 @@
+"""3단계 묶음. python3 build3.py master|web|hands|tube|still"""
+from clips import *
+import inst, tube3 as T3, cv2, shutil
+OUT='/home/claude/work/sg/s3/glb/'; os.makedirs(OUT,exist_ok=True); LIC='손과 아래팔 형태: Meta MHR (Apache-2.0). 사진 피부의 바탕색: Microsoft Rocketbox (MIT). 자세, 악기, 그림: 이 작업에서 만듦'
+TR={'L':[.18,.15,.18],'R':[.18,.18,.18]}
+def meta(R): return dict(sogeum=dict(name='소금(전통)과 양손',version='2026-12-26 3단계',unit='m',axes='원점 = 취구 한가운데의 관 축, +x 관 끝(연주자 오른쪽), +y 지공 쪽, +z 연주자 쪽',fingering='여섯 자리 = 1공부터 6공까지. 1 막음, 0 엶',clips=dict(fingering='Fing_ + 여섯 자리',hole='Hole1_OpenClose ~ Hole6_OpenClose',scale='Scale_Hyangak, Scale_Dangak'),rig=rigdata(R),notes=API))
+def jpg(src,dst,size=None,q=92,sub444=True):
+    a=cv2.imread(src); a=cv2.resize(a,size,interpolation=cv2.INTER_AREA) if size else a; cv2.imwrite(dst,a,[cv2.IMWRITE_JPEG_QUALITY,q,cv2.IMWRITE_JPEG_SAMPLING_FACTOR,cv2.IMWRITE_JPEG_SAMPLING_FACTOR_444 if sub444 else cv2.IMWRITE_JPEG_SAMPLING_FACTOR_420,cv2.IMWRITE_JPEG_OPTIMIZE,1]); return dst
+def sides(level,which='LR'): return {k:Side(k,level).solve(tr=TR[k]) for k in which}
+def vmap(name,keep): np.savez(f'/home/claude/work/sg/s3/tmp/map_{name}.npz',**{k:(v[1] if v[1] is not None else np.zeros(0,int)) for k,v in keep.items()})
+def tex4(k,ext='png'): return dict(color=T+f'hand_{k}_color.{ext}',normal=T+f'hand_{k}_normal.{ext}',orm=T+f'hand_{k}_orm.png',arm=T+f'arm_{k}_color.png',armn=T+f'arm_{k}_normal.png')
+def fine_jpg():
+    """손실이 눈에 띄지 않는 JPEG(4:4:4). 무손실 PNG는 그림 묶음에 따로 담는다"""
+    for k in 'LR':
+        t=tex4(k); jpg(t['color'],T+f'hand_{k}_color.jpg',q=96); jpg(t['normal'],T+f'hand_{k}_normal.jpg',q=96); jpg(t['orm'],T+f'hand_{k}_orm.jpg',q=92)
+    [jpg(T+f'bamboo_{n}.png',T+f'bamboo_{n}.jpg',q=q) for n,q in (('color',95),('normal',96),('orm',90))]
+def tex4j(k): t=tex4(k); return dict(t,color=T+f'hand_{k}_color.jpg',normal=T+f'hand_{k}_normal.jpg',orm=T+f'hand_{k}_orm.jpg')
+def master():
+    fine_jpg(); S=sides('master'); G=GLB('소금(전통)과 양손: 블렌더용',LIC); inst.add(G,'master',{n:T+f'bamboo_{n}.jpg' for n in ('color','normal','orm')}); keep={}; R={k:(S[k],rig(G,S[k],tex4j(k),None,None,keep)) for k in 'LR'}; c=Clips(G,R); c.fingerings(); c.holes(); print('  칸',c.scale('Scale_Hyangak',HY,'향악계'),c.scale('Scale_Dangak',DA,'당악계')); G.j['scenes'][0]['extras']=meta(R); n=G.save(OUT+'Sogeum_Trad_Hands_master.glb'); vmap('Sogeum_Trad_Hands_master',keep); print('master',round(n/1e6,1),'MB')
+def tube(): G=GLB('소금(전통)',LIC); inst.add(G); print('tube',round(G.save(OUT+'Sogeum_Trad.glb')/1e6,1),'MB')
+def hands():
+    """손 하나씩: 중간 판, 4K 그림(JPEG)"""
+    for k in 'LR':
+        j=tex4j(k); s=Side(k,'master').solve(tr=TR[k]); G=GLB(f'소금(전통) {KO[k]}',LIC); keep={}; R={k:(s,rig(G,s,j,None,None,keep))}; c=Clips(G,R); seen=[]
+        for f in FING:
+            p=f[:3] if k=='L' else f[3:]
+            if p not in seen: seen.append(p)
+        for p in seen: f=(p+'111') if k=='L' else ('111'+p); c.add('Fing_'+p,1.,{n+1:[(0.,1.-int(f[n])),(1.,1.-int(f[n]))] for n in range(6)},dict(hand=k,holes=NUM[k],fingering=p))
+        c.holes(); G.j['scenes'][0]['extras']=dict(sogeum=dict(name=f'소금(전통) {KO[k]}',version='2026-12-26 3단계',unit='m',rig=rigdata(R))); nm=f'Sogeum_Trad_{HAND[k]}'; n=G.save(OUT+nm+'.glb'); vmap(nm,keep); print(nm,round(n/1e6,1),'MB','클립',len(G.j['animations']))
+if __name__=='__main__':
+    for a in sys.argv[1:]: globals()[a]()

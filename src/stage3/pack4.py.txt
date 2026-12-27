@@ -1,0 +1,25 @@
+"""PNG 묶음. 원본을 손실 없이 줄이고(300dpi) 이름을 붙여 묶는다. python3 pack4.py shrink|notes|clear|tex"""
+import sys,os,glob,json,zipfile,hashlib,shutil
+from PIL import Image
+import oxipng, numpy as np
+from views4 import *
+B='/home/claude/work/sg/s4/'; O='/mnt/user-data/outputs/소금 전통 PNG/'; os.makedirs(O,exist_ok=True); os.makedirs(B+'small',exist_ok=True); K='/home/claude/work/sg/s3/kit/'
+J=json.load(open(K+'fingerings.json')); FI=J['fingerings']; doc=[(B+'그림 안내.md','그림 안내.md'),(K+'LICENSES.txt','LICENSES.txt')]; sha=lambda b:hashlib.sha256(b).hexdigest()
+def shrink():
+    n=0
+    for p in sorted(glob.glob(B+'raw/*.png')):
+        q=B+'small/'+os.path.basename(p)
+        if '_v' not in p or 'tmp_' in p or os.path.exists(q): continue
+        a=Image.open(p).convert('RGBA'); x=np.array(a); x[x[...,3]==0]=0; b=Image.fromarray(x); t=q+'.t.png'; b.save(t,dpi=(300,300)); oxipng.optimize(t,level=2,strip=oxipng.StripChunks.safe()); y=np.asarray(Image.open(t)); assert np.array_equal(x,y); os.replace(t,q); n+=1
+    print('줄임',n,'모두',len(glob.glob(B+'small/*.png')),round(sum(os.path.getsize(f) for f in glob.glob(B+'small/*.png'))/1e6,1),'MB')
+def bundle(name,files):
+    with zipfile.ZipFile(O+name,'w',zipfile.ZIP_STORED) as z: [z.write(a,b,zipfile.ZIP_DEFLATED if b.endswith(('.md','.txt','.json')) else zipfile.ZIP_STORED) for a,b in files]
+    with zipfile.ZipFile(O+name) as z: assert z.testzip() is None and all(sha(z.read(b))==sha(open(a,'rb').read()) for a,b in files)
+    print(name,round(os.path.getsize(O+name)/1e6,1),'MB',len(files),'개')
+def notes():
+    C=json.load(open(B+'cards.json')); assert len(C)==44; S={n['id']:n['system'] for n in J['notes']}; bundle('소금 전통 44음 PNG.zip',[(f,f"{S[i]}/{os.path.basename(f)}") for i,f in C]+doc)
+def clear():
+    for n,vs in ((1,('비스듬히','맞은편')),(2,('연주자 눈','왼손'))):
+        L=[(f"{B}small/{f['fingering']}_{KEY[v]}.png",f"{v}/{f['file'][:-4]}.png") for v in vs for f in FI]; assert all(os.path.exists(a) for a,_ in L); P=[(f,'조각/'+os.path.basename(f)) for f in sorted(glob.glob(B+'piece_out/*.png'))] if n==1 else []; assert n!=1 or len(P)==7; bundle(f'소금 전통 투명 PNG {n}.zip',L+P+[(K+'fingerings.json','fingerings.json')]+doc)
+def tex(): bundle('소금 전통 재질 4K.zip',[(f,os.path.basename(f)) for f in sorted(glob.glob(B+'tex/*.png'))]+doc)
+if __name__=='__main__': [globals()[a]() for a in sys.argv[1:]]

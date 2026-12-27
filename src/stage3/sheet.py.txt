@@ -1,0 +1,9 @@
+"""운지별 GLB 15개를 하나씩 불러와 같은 시점에서 그린다(한눈에 보기용). 재질은 파일에 든 그대로"""
+import sys,os,glob; sys.argv=[sys.argv[0]]+sys.argv[1:]
+from look import *
+S2.VIEW.update(sheet=dict(az=30,el=32,at=(206,-14,6),dist=1150,width=292))
+D=sorted(glob.glob('/home/claude/work/sg/s3/glb/운지별/*.glb')); w,h,spp=sys.argv[1:4]
+for p in D:
+    c=os.path.basename(p).split('_')[1]; o=f'{S2.OUT}k1_{c}_sheet.png'
+    if os.path.exists(o) and '--again' not in sys.argv: continue
+    load(p); S3.shots('k1_'+c,'sheet',w,h,spp); print('그림',c,flush=True)

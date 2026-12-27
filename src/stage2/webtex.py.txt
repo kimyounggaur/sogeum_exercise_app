@@ -1,0 +1,18 @@
+"""화면용 피부 그림(2048): 색, 노멀(손톱 둘레의 조각 포함), 그늘·거칠기"""
+from normal import *; from nails import *
+W='/home/claude/work/sg/site2/tex/'
+def sculptmap(m):
+    """손톱 둘레 조각의 높이. 눌러 둔 살을 되돌리고 면 자국을 지운 매끈한 바탕에서 잰다"""
+    U=np.load('/home/claude/work/sg/hand2/web/under.npz'); V=m.P0.copy(); k=np.where(U['bone']>=0)[0]
+    for j in np.unique(U['bone'][k]): q=k[U['bone'][k]==j]; V[q]+=U['back'][q]@m.h.G0[j][:3,:3].T
+    P=m.lay(V); nd=np.load(TMP+'nd.npy',mmap_mode='r'); nk=np.load(TMP+'mask.npz')['nk']; D=np.zeros((m.N,m.N),np.float32)
+    for k,(f,s) in enumerate(m.NL.items()):
+        ys,xs=np.where((nk==k)&(np.asarray(nd)<4.2)); q=(np.asarray(P[ys,xs],float)-s.o)@s.R; x,z,H,n=s.foot(q); ok=np.abs(H)<3; y0,y1,x0,x1=ys.min()-30,ys.max()+31,xs.min()-30,xs.max()+31; I=np.zeros((y1-y0,x1-x0),np.float32); w=I.copy(); I[ys-y0,xs-x0]=np.where(ok,H,0); w[ys-y0,xs-x0]=ok; g=lambda v: cv2.GaussianBlur(v,(0,0),7.); Hs=(g(I)/np.maximum(g(w),1e-3))[ys-y0,xs-x0]; d,fr=s.dist(x,z); T=s.top(x,z)[0]; h=np.clip(s.lip(Hs,d,fr,T)-Hs,-.34,.40); D[ys,xs]=np.where(ok&(d>-.15),h,0)*st(3.2-d,0,1.)*st(d,-.15,.05)
+    return cv2.GaussianBlur(D,(0,0),1.6)
+if __name__=='__main__':
+    os.makedirs(W,exist_ok=True); m=Map(4096); D=sculptmap(m); print('조각 높이',D.min().round(2),D.max().round(2)); N=m.N
+    for side in 'LR':
+        H=np.load(O+side+'_height.npy').astype(np.float32)+D; out=np.zeros((2048,2048,3),np.float32)
+        for k in range(0,N,512): gx,gy=slopes(H,m,k,k+512); l=np.sqrt(gx*gx+gy*gy+1); v=np.stack([1/l,gy/l,-gx/l],2); out[k//2:k//2+256]=cv2.resize(v,(2048,256),interpolation=cv2.INTER_AREA)
+        out/=np.linalg.norm(out,axis=2,keepdims=True); cv2.imwrite(W+f'skin-{side}-normal.jpg',np.clip(out*127.5+128,0,255).astype(np.uint8),[1,90,cv2.IMWRITE_JPEG_SAMPLING_FACTOR,cv2.IMWRITE_JPEG_SAMPLING_FACTOR_444]); cv2.imwrite(W+f'skin-{side}-color.jpg',cv2.resize(cv2.imread(O+side+'_color.png'),(2048,2048),interpolation=cv2.INTER_AREA),[1,88]); a=cv2.imread(O+side+'_orm.png'); cv2.imwrite(W+f'skin-{side}-ort.jpg',cv2.resize(a,(1024,1024),interpolation=cv2.INTER_AREA),[1,86])
+    import glob; print({os.path.basename(f):os.path.getsize(f)//1024 for f in sorted(glob.glob(W+'*'))})

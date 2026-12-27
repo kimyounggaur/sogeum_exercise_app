@@ -1,0 +1,107 @@
+"""피부 그림 3: 손마다 따로. 쥔 자세에서 늘어난 살의 주름은 펴고 접힌 살의 주름은 깊게 해서 높이(mm), 색, 거칠기를 만든다. python3 skinC.py L|R"""
+from skinA import *
+from scipy.interpolate import splprep, splev
+rd=lambda k: np.load(TMP+k+'.npy').astype(np.float32)
+def gain(lam,hi=.33,lo=1.1): return np.where(lam>=1,np.exp(-(np.maximum(lam,1)-1)/hi),1+lo*np.clip((1-lam)/.5,0,1)).astype(np.float32)
+def lines(s,t,rows,rng):
+    """가로 주름 여러 줄. rows: (자리 s0, 가운데 t0, 반길이, 휨, 기울기, 깊이, 골 폭). 높이와 골의 세기를 돌려준다"""
+    H=np.zeros_like(s); C=np.zeros_like(s)
+    for s0,t0,l,bow,tan,D,w in rows:
+        u=(t-t0)/l; q=np.abs(u)<1
+        if not q.any(): continue
+        x=t[q]; f=rng.uniform(0,2*np.pi,6); sl=s0+bow*u[q]**2+tan*(x-t0)+min(.14,.02*l)*np.sin(2*np.pi*x/rng.uniform(5,9)+f[0])+.035*np.sin(2*np.pi*x/rng.uniform(1.6,2.6)+f[1])+.012*np.sin(2*np.pi*x/.7+f[2]); d=np.abs(s[q]-sl); T=(1-u[q]**2)**.8*(.78+.22*np.sin(2*np.pi*x/rng.uniform(2.6,4.4)+f[3])); wv=w*(1+.3*np.sin(2*np.pi*x/2.9+f[4])); k=np.clip((D-.10)/.16,0,1); V=np.exp(-(d/wv)**1.25)*(1-.55*k)+.55*k*np.exp(-(d/(2.1*w))**2); S=np.exp(-(d/(3.4*w))**2); H[q]+=D*T*(-V+.32*(S-V*.6)); C[q]=np.maximum(C[q],T*V*min(1,D/.30))
+    return H,C
+class Hand2:
+    def __init__(o,side):
+        o.side=side; o.m=m=Map(N); o.h=m.h; Z=np.load(TMP+'mask.npz'); o.inside,o.arm,o.palm,o.back,o.nk=[Z[k] for k in ('inside','arm','palm','back','nk')]; o.P=np.load(TMP+'P.npy'); o.lam=m.lay(m.stretch(side)); o.rng=np.random.default_rng(11 if side=='L' else 29); o.H=np.zeros((N,N),np.float32); o.C=np.zeros((N,N),np.float32); o.zone=np.zeros((N,N),np.float32); o.G=gain(o.lam[...,0]); o.J=m.joint
+    def region(o,c,a,s0,s1,rmax,isl):
+        """손가락 축 둘레의 좌표: s(손끝 쪽), t(가로 둘레 길이)"""
+        P=o.P; r=P-c; s=r@a; q=isl&(s>s0)&(s<s1); ys,xs=np.where(q); r=r[ys,xs]; s=s[ys,xs]; e=r-s[:,None]*a; k=np.linalg.norm(e,axis=1)<rmax; return ys[k],xs[k],s[k],e[k]
+    def put(o,ys,xs,H,C,g=None,zone=None):
+        g=o.G[ys,xs] if g is None else g; o.H[ys,xs]+=H*g; o.C[ys,xs]=np.maximum(o.C[ys,xs],np.clip(C*np.minimum(g,1.35),0,1))
+        if zone is not None: o.zone[ys,xs]=np.maximum(o.zone[ys,xs],zone)
+    def fingers(o):
+        h,J,rng=o.h,o.J,o.rng; U=rng.uniform
+        for f in FN:
+            th=f=='thumb'; B=(lambda k: f'{f}-finger-phalanx-{k}') if not th else (lambda k: f'thumb-phalanx-{k}'); c=J[B('proximal')]; Gd=h.G0[h.jid[B('distal')]]; tip=(Gd@np.r_[h.tipz[f],1])[:3]*1000; a=(tip-c)/np.linalg.norm(tip-c); y=Gd[:3,1]; y=y-a*(y@a); y/=np.linalg.norm(y); l=np.cross(y,a); k=dict(thumb=1.18,index=1.,middle=1.03,ring=.97,pinky=.84)[f]; S={q:float((J[B(q)]-c)@a) for q in (('proximal','distal') if th else ('proximal','intermediate','distal'))}; R=8.6*k
+            # 손등 쪽: 가운데 마디(엄지는 끝마디), 끝마디, 뿌리
+            todo=([(S['distal'],1.,.23,6.4)] if th else [(S['intermediate'],1.,.23,6.5),(S['distal'],.62,.15,5.4)])
+            for sj,zs,D0,l0 in todo:
+                ys,xs,s,e=o.region(c,a,sj-10*k,sj+(10 if zs>.9 else 7)*k,15.5*k,o.back); t=np.arctan2(e@l,e@y)*R; s=s-sj+.4; rows=[]; base=np.array([-6.4,-4.6,-2.9,-1.2,.6,2.3,4.1,5.9])*k*zs
+                for b in base: b=b+U(-.35,.35); env=np.exp(-(b/(5.2*k*zs))**2); rows.append((b,U(-.8,.8),l0*k*np.sqrt(max(.2,1-(b/(8.6*k*zs))**2))*U(.8,1.08),-.24*b,U(-.03,.03),D0*env*U(.7,1.15),U(.19,.29)))
+                for _ in range(int(34*zs)+8): b=rng.normal(0,3.6*k*zs); rows.append((b,U(-4.5,4.5)*k,U(1.2,4.2),-.1*b,rng.normal(0,.10),U(.03,.085)*np.exp(-(b/(6.5*k*zs))**2),U(.09,.15)))
+                for _ in range(4): b=float(rng.choice(base)); sg=rng.choice([-1,1]); rows.append((b,sg*U(2.,4.),U(1.6,3.),0.,sg*U(.22,.45),D0*.45,.17))        # 갈라지는 가지
+                H,C=lines(s,t,rows,rng); fade=step(9.5*k-np.abs(t),0,3); o.put(ys,xs,H*fade,C*fade,zone=np.exp(-(s/(6.8*k*zs))**2)*fade)
+            ys,xs,s,e=o.region(c,a,-11,11,19,o.back); t=np.arctan2(e@l,e@y)*13; rows=[(U(-7,7),U(-3,3),U(4,8),0.,rng.normal(0,.06),U(.04,.075),U(.16,.26)) for _ in range(9)]; H,C=lines(s,t,rows,rng); fd=np.exp(-(s/8)**2); o.put(ys,xs,H*fd,C*fd*.7)
+            # 손바닥 쪽 금
+            y2=-y; L=[(31.7,.34,7.6,.28),(2.7,.17,13.5,.36),(-4.4,.14,13.,.36)] if th else [(S['distal']-1.4,.34,6.9*k,.25),(S['intermediate']+1.35,.40,7.9*k,.28),(S['intermediate']-1.9,.42,7.9*k,.29),(dict(index=20.6,middle=21.4,ring=17.7,pinky=12.8)[f],.36,8.2*k,.29)]+([(dict(middle=18.9,ring=15.2)[f],.26,7.4*k,.26)] if f in ('middle','ring') else [])
+            ys,xs,s,e=o.region(c,a,-9 if th else 6,S['distal']+8,17.5 if th else 14.5*k,o.palm); t=np.arctan2(e@l,e@y2)*R*1.06; rows=[(b,U(-.4,.4),q*U(.95,1.05),U(-.5,.5),U(-.02,.02),D,w) for b,D,q,w in L]
+            for b,D,q,w in L:
+                for _ in range(6): rows.append((b+rng.normal(0,1.5),U(-5,5)*k,U(1.4,4.6),0.,rng.normal(0,.09),U(.05,.13),U(.10,.17)))
+            for _ in range(20): rows.append((U(8,S['distal']+3),U(-5,5)*k,U(1.5,4.),0.,rng.normal(0,.16),U(.02,.05),U(.09,.15)))
+            H,C=lines(s,t,rows,rng); fade=step((16. if th else 12.)*k-np.abs(t),0,3); o.put(ys,xs,H*fade,C*fade)
+    def path(o,pts,D,w,isl,taper=(.10,.12),wob=.35,g=None,rep=1,px=1932.):
+        """그림 위의 점을 잇는 손금. 자리는 1932칸 그림의 좌표"""
+        rng=o.rng; q=np.array(pts,float)*N/px; tck,_=splprep(q.T,s=0,k=min(3,len(q)-1)); L=np.linalg.norm(np.diff(q,axis=0),axis=1).sum(); n=max(12,int(L/1.6)); u=np.linspace(0,1,n); X=np.stack(splev(u,tck),1); d=np.gradient(X,axis=0); d/=np.linalg.norm(d,axis=1,keepdims=True)+1e-9; nn=np.c_[-d[:,1],d[:,0]]; ss=u*L/12.9
+        for lb,am in ((rng.uniform(16,28),.9),(rng.uniform(7,12),.38),(rng.uniform(2.4,4.),.10)): X=X+nn*(wob*12.9*am*np.sin(2*np.pi*ss/lb+rng.uniform(0,6.3)))[:,None]
+        x0,y0=np.floor(X.min(0)-40).astype(int); x1,y1=np.ceil(X.max(0)+40).astype(int); x0,y0=max(x0,0),max(y0,0); mk=isl[y0:y1,x0:x1]; ys,xs=np.where(mk); dd,i=cKDTree(X).query(np.c_[xs+x0,ys+y0],distance_upper_bound=42); k=np.isfinite(dd); ys,xs,dd,i=ys[k]+y0,xs[k]+x0,dd[k]/12.9,i[k]; T=step(u[i],0,taper[0])*step(1-u[i],0,taper[1])*(.92+.08*np.sin(2*np.pi*ss[i]/9.+rng.uniform(0,6.3))); wv=w*(1+.10*np.sin(2*np.pi*ss[i]/7.)); k=min(1,max(0,(D-.10)/.16)); V=np.exp(-(dd/(wv*.75))**1.15)*(1-.68*k)+.68*k*np.exp(-(dd/(2.3*w))**2); S=np.exp(-(dd/(4.2*w))**2); o.put(ys,xs,D*T*(-V+.28*(S-V*.6)),T*V*min(1,D/.46),g=g)
+    def palmlines(o):
+        U=o.rng.uniform; j=lambda p,a=6: [(x+U(-a,a),y+U(-a,a)) for x,y in p]; pm=o.palm
+        o.path(j([(1408,562),(1440,612),(1500,660),(1580,705),(1660,745),(1742,766)]),.25,.42,pm); o.path(j([(1306,656),(1365,684),(1430,724),(1500,770),(1570,812),(1634,842)]),.22,.40,pm); o.path(j([(1308,664),(1392,702),(1438,768),(1462,850),(1466,930),(1450,1016)]),.25,.44,pm,taper=(.10,.3)); o.path(j([(1494,728),(1496,800),(1489,880),(1478,985)]),.12,.24,pm,taper=(.25,.3))
+        o.path(j([(1322,1228),(1400,1163),(1480,1138),(1560,1131),(1640,1146),(1716,1184)],4),.19,.44,pm); o.path(j([(1322,1274),(1400,1218),(1480,1198),(1560,1192),(1640,1203),(1712,1222)],4),.15,.42,pm); o.path(j([(1335,1290),(1420,1240),(1500,1222),(1580,1216),(1660,1228)],5),.10,.26,pm,taper=(.3,.3))
+        for _ in range(78):                                   # 잔손금
+            x,y=U(1290,1730),U(560,1090); a=U(-.5,.5)+(np.pi/2 if (x<1450)==(U(0,1)<.7) else 0)+U(-.35,.35); L=U(35,120); p=[(x+np.cos(a)*L*k,y+np.sin(a)*L*k+U(-5,5)) for k in (-.5,-.15,.2,.5)]; o.path(p,U(.035,.10),U(.11,.19),pm,taper=(.35,.35),wob=.25)
+        for _ in range(16): x,y=U(1000,1200),U(700,860); a=1.25+U(-.4,.4); L=U(25,70); p=[(x+np.cos(a)*L*k,y+np.sin(a)*L*k) for k in (-.5,0,.5)]; o.path(p,U(.03,.08),U(.10,.17),pm,taper=(.35,.35),wob=.2)
+    def folds(o):
+        """접힌 살의 주름: 손목 등 쪽, 엄지와 검지 사이"""
+        P=o.P; w=np.stack([value(P,o.inside,s,300+k+(7 if o.side=='L' else 0),2) for k,s in enumerate((9.,4.,1.6))],2); al=np.load(TMP+'along.npy'); c=np.clip((.93-o.lam[...,0])/.42,0,1)*(o.back|o.arm)*step(28-al,0,22)
+        ph=-al/3.3+.55*w[...,0]+.22*w[...,1]+.06*w[...,2]+P[...,0]*.018; v=np.exp((np.cos(2*np.pi*ph)-1)*5.2)*(.55+.45*np.clip(w[...,1]*1.4+.3,-1,1)); f2=np.exp((np.cos(2*np.pi*(ph*2.6+.3*w[...,1]))-1)*4)*(.5+.5*np.clip(w[...,2]*2,-1,1)); o.H-=c*(.27*v+.06*f2); o.C=np.maximum(o.C,np.clip(c*v*.85,0,1))
+        c=np.clip((.88-o.lam[...,1])/.5,0,1)*(o.back|o.palm)*step(al,20,40)*step(np.abs(P[...,0]-o.J['index-finger-phalanx-proximal'][0]*1.25),0,4); ph=P[...,0]/2.7+.10*P[...,2]+.5*w[...,0]+.2*w[...,1]; v=np.exp((np.cos(2*np.pi*ph)-1)*4.5)*(.5+.5*np.clip(w[...,1]*1.5,-1,1)); o.H-=c*.15*v; o.C=np.maximum(o.C,np.clip(c*v*.5,0,1))
+    def cords(o):
+        """힘줄과 핏줄(손등, 아래팔). 편 손의 위에서 본 자리(x, z)로 그린다"""
+        P=o.P; J=o.J; nr=o.m.lay(o.h.N0)[...,1]; up_=step(nr,.18,.62)*(o.back|o.arm); M={k:J[f'{f}-finger-phalanx-proximal'][[0,2]] for k,f in ((2,'index'),(3,'middle'),(4,'ring'),(5,'pinky'))}; ys,xs=np.where(up_>0); Q=P[ys,xs][:,[0,2]]; h_=np.zeros(len(ys),np.float32); col=np.zeros(len(ys),np.float32); rng=o.rng
+        def curve(p,n=160): p=np.array(p,float); tck,_=splprep(p.T,s=0,k=min(3,len(p)-1)); u=np.linspace(0,1,n); X=np.stack(splev(u,tck),1); s=u*np.linalg.norm(np.diff(p,axis=0),axis=1).sum(); d=np.gradient(X,axis=0); d/=np.linalg.norm(d,axis=1,keepdims=True); return X+np.c_[-d[:,1],d[:,0]]*(.9*np.sin(2*np.pi*s/rng.uniform(16,26)+rng.uniform(0,6))+.10*np.sin(2*np.pi*s/rng.uniform(7,10)+rng.uniform(0,6)))[:,None]
+        z=lambda k,t: M[k]*np.array([1,1.])*(1-t); mid=lambda a,b,dz: (M[a]+M[b])/2+np.array([0,dz])
+        T=[(M[k]*np.array([1,1])+np.array([0,3]),M[k]*np.array([.82,.72]),M[k]*np.array([.5,.36]),np.array([M[k][0]*.24,4.])) for k in (2,3,4,5)]; amp=(.20 if o.side=='R' else .13)
+        for p in T: X=curve(p); d,i=cKDTree(X).query(Q,distance_upper_bound=7); k=np.isfinite(d); u=i[k]/160; h_[k]=np.maximum(h_[k],amp*np.exp(-(d[k]/1.9)**2)*step(u,0,.12)*step(1-u,0,.3))
+        x2,x5=M[2][0],M[5][0]; V=[([mid(4,5,6),mid(4,5,20)*[.95,1],(x5*.72,M[4][1]*.52),(x5*.80,M[4][1]*.18),(x5*.78,14),(x5*.62,60),(x5*.70,120),(x5*.55,185),(x5*.5,235)],1.15,.24),([mid(3,4,7),mid(3,4,24),(x5*.45,M[4][1]*.42),(x5*.76,M[4][1]*.24)],.95,.20),([mid(2,3,7),mid(2,3,22)*[1.0,1],(x2*.62,M[2][1]*.42),(x2*.95,M[2][1]*.12),(x2*1.05,18),(x2*.85,70),(x2*1.0,130),(x2*.8,200),(x2*.75,238)],1.2,.25),([(x5*.52,M[4][1]*.62),(x5*.18,M[3][1]*.46),(x2*.30,M[2][1]*.30),(x2*.74,M[2][1]*.12)],1.15,.14),([(x2*1.9,M[2][1]*.42),(x2*1.55,M[2][1]*.25),(x2*1.02,3)],.95,.18),([(x2*.85,70),(x5*.1,95),(x5*.66,122)],.95,.15)]
+        va=1. if o.side=='R' else .8
+        for p,r,a in V: X=curve([np.asarray(q)+rng.normal(0,1.6,2) for q in p],320); d,i=cKDTree(X).query(Q,distance_upper_bound=7); k=np.isfinite(d); u=i[k]/320; e=step(u,0,.08)*step(1-u,0,.10)*np.exp(-(d[k]/r)**2); h_[k]=np.maximum(h_[k],a*va*e); col[k]=np.maximum(col[k],np.exp(-(d[k]/(r*1.35))**2)*step(u,0,.08)*step(1-u,0,.1))
+        o.cord=np.zeros((N,N),np.float32); o.cord[ys,xs]=h_*up_[ys,xs]; o.vein=np.zeros((N,N),np.float32); o.vein[ys,xs]=col*up_[ys,xs]; o.cord=blur(o.cord,5); o.vein=blur(o.vein,7); o.H+=o.cord
+def finish(o):
+    """512줄씩 나눠 계산한다(메모리)"""
+    m=o.m; del o.G; gc.collect(); mm=lambda k: np.load(TMP+k+'.npy',mmap_mode='r'); D={k:mm(k) for k in ('fr','amp','R','line1','line2','pore','fol','n34','n60','n05','n14','along','nd','nf','edge','face')}; side=o.side; seed=211 if side=='L' else 223
+    o.zone=blur(o.zone,8); H,C,Z,W=o.H,o.C,o.zone,o.vein; B_=[slice(k,k+512) for k in range(0,N,512)]; F_=lambda k,r: np.asarray(D[k][r],np.float32); nls=list(m.NL.values()); tips=[(o.h.G0[o.h.jid[BN[f]]]@np.r_[o.h.tipz[f],1])[:3]*1000 for f in FN]
+    def common(r):
+        ins=o.inside[r]; fr=F_('fr',r); la,lb_=o.lam[r][...,0],o.lam[r][...,1]; dors=(1-fr)*ins; gm=gain(la,.50,.7)*np.sqrt(gain(lb_,.6,.4)); return ins,fr,la,lb_,dors,gm
+    for r in B_:
+        ins,fr,la,lb_,dors,gm=common(r); P=o.P[r]; nd,nf=F_('nd',r),F_('nf',r); al=F_('along',r); arm,back,palm=o.arm[r],o.back[r],o.palm[r]; tf=np.zeros(ins.shape,np.float32)
+        for nl in nls: q=((P-nl.o)@nl.R)[...,2]; tf=np.maximum(tf,step(nl.zf+1.6-q,0,1.8)*(np.linalg.norm(P-(nl.o+nl.R@np.array([0,0,nl.zf])),axis=2)<11))
+        fin=1+.15*step(al,70,95)*back-.35*arm; nz=(1-.55*np.exp(-np.maximum(nd,0)/1.6)*(nd<8))*(1-.8*tf); wear=.72+.28*F_('n60',r); h=H[r]-dors*gm*fin*nz*(.025*F_('line1',r)+.0115*F_('line2',r))-dors*(.020*F_('pore',r)*(1-arm)+.026*F_('fol',r)*arm)+fr*F_('amp',r)*wear*.0165*F_('R',r)*np.where(la>1,1,np.clip(la,.6,1))+.0035*F_('n05',r)*ins
+        cut=np.exp(-((nd-.38)/.17)**2)*(1-nf)*(nd>-.2); h+=.045*cut-.03*np.exp(-((nd-.95)/.25)**2)*(1-nf)*(nd>0); h=np.where(back&(nd<-.05),0,h); H[r]=h*np.where(ins&~arm,.55+.45*step(F_('edge',r),.1,.9),1)*ins
+    say('높이',np.percentile(H[::4,::4][o.inside[::4,::4]],[.1,5,50,95,99.9]).round(3)); ao=blur(H,7); ao-=H; ao/=.13; np.clip(ao,0,1,out=ao); ao*=.42; t=blur(H,20); t-=H; t/=.30; np.clip(t,0,1,out=t); t*=.22; ao+=t; del t; np.subtract(1,ao,out=ao); gc.collect()
+    lab=np.load(TMP+'lab.npy'); sm=mb(lab,o.inside&~o.arm,2.4*12.9,4)
+    for r in B_: w=(np.clip(Z[r]*1.15,0,1)*.9)[...,None]; lab[r]=lab[r]*(1-w)+sm[r]*w
+    del sm; gc.collect(); ro=np.zeros((N,N),np.float32)
+    for r in B_:
+        ins,fr,la,lb_,dors,gm=common(r); P=o.P[r]; nd,nf=F_('nd',r),F_('nf',r); arm,back,palm=o.arm[r],o.back[r],o.palm[r]; zone=Z[r]; L,A,B=[lab[r][...,k].copy() for k in range(3)]; n34,n60,n05,n14=[F_(k,r) for k in ('n34','n60','n05','n14')]; amp,R=F_('amp',r),F_('R',r); l1,l2,pore,fol=[F_(k,r) for k in ('line1','line2','pore','fol')]
+        # 자리에 따른 색: 마디, 손끝, 손톱 둘레, 얼룩, 핏줄
+        stv=np.clip((la-1.10)/.42,0,1); cm=np.clip((.9-la)/.5,0,1); red=zone*(1-stv); ps=stv*back; L+=-2.3*red+2.6*ps-1.2*cm; A+=2.3*red-1.8*ps+1.3*cm; B+=.5*red; q=np.exp(-np.maximum(nd,0)/2.3)*(nd<9)*back; A+=2.4*q; L-=1.1*q; gr=np.exp(-np.abs(nd-.05)/.30)*(1-nf)*(nd>-1); cut=np.exp(-((nd-.38)/.17)**2)*(1-nf)*(nd>-.2); L+=-2.6*gr+2.6*cut; A+=2.4*gr-1.*cut; B+=1.*cut
+        tz=np.zeros(ins.shape,np.float32)
+        for t in tips: tz=np.maximum(tz,np.exp(-(np.linalg.norm(P-t,axis=2)/9.)**2))
+        A+=2.2*tz*ins; L-=.6*tz; bl=np.clip(n60*1.3+n14*.7,-1.4,1.4); A+=(1.05*palm+.55*back+.45*arm)*bl; L-=(.65*palm+.5*back+.4*arm)*bl; L+=.75*n34+.5*n05+.9*n14*arm; B+=.5*n34; ve=W[r]*(1-.5*zone); L-=1.7*ve; A-=1.9*ve; B-=2.7*ve
+        cv=np.clip(C[r],0,1)*(1-.45*palm); mic=dors*np.clip(gm,0,1.3)*(.9*l1+.4*l2); L+=-3.9*cv-1.15*mic-1.7*dors*pore-1.3*fol*arm+.85*fr*amp*R; A+=2.9*cv+.42*mic+.5*dors*pore-.25*fr*amp*R; B+=1.1*cv+.25*mic; f1,_,fk=worley(P,ins,9.,seed,1,1,1); sp_=np.exp(-(f1/.050)**2)*(fk>.78)*dors; L-=3.4*sp_; B+=1.6*sp_
+        lab[r]=np.stack([L,A,B],2); ro[r]=np.clip(.50+.02*n34+.035*n05+.05*mic-.03*fr*np.clip(R,0,1)*amp-.09*ps-.03*tz+.03*palm*(1-tz),.32,.72)
+    say('색'); rng=np.random.default_rng(5 if side=='L' else 6); inside=o.inside
+    for k,(f,s) in enumerate(m.NL.items()):
+        y0=k*262; n=264; yy,xx=np.mgrid[0:n,0:n]; x=((xx+.5-4)/256-.5)*2*s.HALF+s.xc; z=((yy+.5-4)/256-.5)*2*s.HALF+s.zm; d,fe=s.dist(x.ravel(),z.ravel()); d,fe=d.reshape(n,n),fe.reshape(n,n); lu=dict(thumb=3.3,index=1.5,middle=1.9,ring=1.1,pinky=.4)[f]; e=np.hypot((x-s.xc)/(s.W*.66),(z-(s.zp+lu*.2))/(lu*1.2)); lun=1-step(e,.80,1.14); ux=np.clip(np.abs(x-s.xc)/s.W,0,1); wh=step(d,-.60*(1-.80*ux**3)+.05*np.sin(x*2.3+k)*(1-ux)+.03*np.sin(x*5.1),-.24*(1-.85*ux**3))*step(fe,.35,.95)*.84; band=np.exp(-((d+.85)/.32)**2)*fe; rib=blur(np.interp(x,np.linspace(-8,8,90),rng.normal(size=90)).astype(np.float32),1.2); soft=blur(rng.normal(size=(n,n)).astype(np.float32),22)*22; ed=np.exp(-np.maximum(-d,0)/.9)*(1-fe)
+        l=71.5+.7*soft+3.4*lun-2.*ed+.22*rib-.6*band; a_=17.2-.5*soft-4.6*lun+1.5*ed+1.8*band; b_=12.6+0*soft; l=l*(1-wh)+(78.5+.3*rib)*wh; a_=a_*(1-wh)+6.8*wh; b_=b_*(1-wh)+12.5*wh; sl=(slice(y0,y0+262),slice(0,n)); lab[sl]=np.stack([l,a_,b_],2)[:262]; H[sl]=(.0030*rib)[:262]; ro[sl]=.30+.010*rib[:262]; ao[sl]=(1-.25*np.exp(-np.maximum(-d,0)/.35)*(1-fe))[:262]; inside[sl]=True
+    o.P=o.lam=o.C=o.zone=o.vein=o.cord=None; W=Z=C=None; m.bc=None; gc.collect()
+    # 바깥 채우기와 저장
+    _,li=cv2.distanceTransformWithLabels((~inside).astype(np.uint8),cv2.DIST_L2,5,labelType=cv2.DIST_LABEL_PIXEL); ix=np.zeros(li.max()+1,np.int32); yy,xx=np.where(inside); ix[li[yy,xx]]=(yy*N+xx).astype(np.int32); del yy,xx; src=ix[li].ravel(); del li,ix; gc.collect(); pad=lambda v: np.ascontiguousarray(v).reshape(-1)[src].reshape(N,N); O='/home/claude/work/sg/s2/tex/'+side+'_'; pc=[cv2.IMWRITE_PNG_COMPRESSION,4]; rg=np.random.default_rng(2)
+    for k in range(3): lab[...,k]=pad(lab[...,k])
+    out=np.zeros((N,N,3),np.uint8)
+    for r in B_: c=cv2.cvtColor(lab[r],cv2.COLOR_LAB2BGR); out[r]=np.clip(c*255+(rg.random((c.shape[0],N,1),dtype=np.float32)-.5)*.9+.5,0,255).astype(np.uint8)
+    cv2.imwrite(O+'color.png',out,pc); del lab; H=pad(H).astype(np.float32); np.save(O+'height.npy',H.astype(np.float16)); cv2.imwrite(O+'height.png',np.clip((H+1.)/2*65535+.5,0,65535).astype(np.uint16),pc); del H; o.H=None; out[...,0]=0; out[...,1]=np.clip(pad(ro)*255+.5,0,255).astype(np.uint8); out[...,2]=np.clip(pad(ao)*255+.5,0,255).astype(np.uint8); cv2.imwrite(O+'orm.png',out,pc); say('저장')
+if __name__=='__main__':
+    o=Hand2(sys.argv[1]); say('자리'); o.fingers(); say('마디 주름'); o.palmlines(); say('손금'); o.folds(); say('접힌 살'); o.cords(); say('힘줄과 핏줄'); finish(o)

@@ -1,0 +1,32 @@
+"""손 위의 표식점(정점 번호)을 고른다: 마디 등, 손톱 가운데, 손끝, 물갈퀴, 손목 양옆"""
+import sys, os; sys.path.insert(0,'/home/claude/work/sg/src'); os.chdir('/home/claude/work/sg/src')
+from solve import *
+from embreex import rtcore_scene as rs
+from embreex.mesh_construction import TriangleMesh
+class Land:
+    def __init__(s,h):
+        s.h=h; X=h.rest; F=h.F; S=rs.EmbreeScene(); TriangleMesh(S,(X*1000).astype(np.float32),F.astype(np.int32)); s.id={}
+        def cast(o,d):
+            q=S.run(np.array([o],np.float32)*1000,np.array([d],np.float32),output=1); t=q['tfar'][0]
+            if q['primID'][0]<0: return None
+            p=np.array(o)+np.array(d)*t/1000; return int(np.linalg.norm(X-p,axis=1).argmin())
+        G=h.G0
+        for f in FOUR:
+            for k,n in ((1,'mcp'),(2,'pip'),(3,'dip')):
+                A=G[h.jid[J(f,k)]]; up=A[:3,1]
+                if k>1: up=unit(up+G[h.jid[J(f,k-1)]][:3,1])
+                s.id[f'{f}.{n}']=cast(A[:3,3],up)
+            A=G[h.jid[J(f,3)]]; T=h.tipz[f]; L=-T[2]; s.id[f'{f}.nail']=cast((A@np.r_[0,0,-.68*L,1])[:3],A[:3,1]); s.id[f'{f}.tip']=int(np.linalg.norm(X-(A@np.r_[T,1])[:3],axis=1).argmin()); s.id[f'{f}.end']=cast((A@np.r_[0,0,-3*L,1])[:3],A[:3,2])
+        A=G[h.jid[T3[2]]]; T=h.tipz['thumb']; L=-T[2]; s.id['thumb.ip']=cast(A[:3,3],A[:3,1]); s.id['thumb.nail']=cast((A@np.r_[0,0,-.68*L,1])[:3],A[:3,1]); s.id['thumb.tip']=int(np.linalg.norm(X-(A@np.r_[T,1])[:3],axis=1).argmin()); s.id['thumb.end']=cast((A@np.r_[0,0,-3*L,1])[:3],A[:3,2]); s.id['thumb.ipp']=cast(A[:3,3],-A[:3,1]); B=G[h.jid[T3[1]]]; s.id['thumb.mcp']=cast(B[:3,3],B[:3,1])
+        W=G[h.jid['wrist']]; 
+        for n,d in (('wrist.r',-W[:3,0]),('wrist.u',W[:3,0]),('wrist.d',W[:3,1]),('wrist.p',-W[:3,1])): s.id[n]=cast(W[:3,3],d)
+        for a,b in (('index','middle'),('middle','ring'),('ring','pinky')):
+            P,Q=[G[h.jid[J(f,1)]][:3,3] for f in (a,b)]; m=(P+Q)/2; best=None
+            for t in np.linspace(.3,.7,9):
+                o=P+(Q-P)*t; i=cast(o+np.array([0,0,-.2]),np.array([0,0,1.]))
+                if i is not None and (best is None or X[i,2]>X[best,2]): best=i
+            s.id[f'web.{a[0]}{b[0]}']=best
+        s.names=list(s.id); s.ix=np.array([s.id[n] for n in s.names])
+if __name__=='__main__':
+    h=SG(); l=Land(h); W=h.G0[h.jid['wrist']]
+    for n in l.names: print(n,l.id[n],(h.rest[l.id[n]]*1000).round(1),h.bone[l.id[n]])
