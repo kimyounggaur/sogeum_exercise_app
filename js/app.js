@@ -114,33 +114,53 @@ const ASK = [
   { q: "손목과 팔의 방향이 자연스러운가요", why: "교재 사진 3과 6에서 잰 방향에 맞췄습니다.", view: "맞은편", goal: "111111", opts: [["자연스럽다"], ["왼손이 어색하다"], ["오른손이 어색하다"]] },
 ];
 const KEY = "sogeum-ask-1", said = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })(), keep = () => { try { localStorage.setItem(KEY, JSON.stringify(said)); } catch { /* 저장이 막힌 화면 */ } };
-let step = 0, beat = 0;
-const answers = () => ["소금 운지 자세 확인", ...ASK.map((a, i) => { const s = said[i] || {}, v = s.o === undefined ? "답하지 않음" : a.opts[s.o][0]; return `${i + 1}. ${a.q}? ${v}${s.t ? ` (${s.t})` : ""}`; })].join("\n");
+let step = 0, beat = 0, seen = true;
+const answers = () => ["소금 운지 자세 확인", ...ASK.map((a, i) => { const s = said[i] || {}, v = a.opts[s.o]?.[0] ?? "답하지 않음"; return `${i + 1}. ${a.q}? ${v}${s.t ? ` (${s.t})` : ""}`; })].join("\n");
 function showAsk() {
-  clearInterval(beat); beat = 0; const last = step === ASK.length, a = ASK[step]; const left = ASK.filter((_, i) => !said[i] || said[i].o === undefined).length; $("anum").textContent = last ? (left ? `답하지 않은 것 ${left}가지` : "모두 답했습니다") : `${step + 1} / ${ASK.length}`;
+  clearInterval(beat); beat = 0; const last = step === ASK.length, a = ASK[step]; const left = ASK.filter((q, i) => !said[i] || q.opts[said[i].o] === undefined).length; $("anum").textContent = last ? (left ? `답하지 않은 것 ${left}가지` : "모두 답했습니다") : `${step + 1} / ${ASK.length}`;
   $("aprev").disabled = step === 0; $("anext").hidden = last; $("anext").textContent = step === ASK.length - 1 ? "답 모아 보기" : "다음"; $("abody").hidden = last; $("aend").hidden = !last;
-  if (last) { const x = $("atext"); x.value = answers(); $("adone").textContent = ""; x.style.height = "auto"; x.style.height = x.scrollHeight + 4 + "px"; return; }
-  const s = said[step] || {}; $("aq").textContent = a.q; $("awhy").textContent = a.why; $("anote").value = s.t || "";
-  $("aopts").innerHTML = a.opts.map((o, i) => `<button role="radio" data-o="${i}" aria-checked="${s.o === i}">${o[0]}</button>`).join("");
+  if (last) { $("now").setAttribute("aria-live", "polite"); const x = $("atext"); x.value = answers(); $("adone").textContent = ""; x.style.height = "auto"; x.style.height = x.scrollHeight + 4 + "px"; return; }
+  const s = said[step] || {}, activeIdx = a.opts[s.o] !== undefined ? s.o : 0; $("aq").textContent = a.q; $("awhy").textContent = a.why; $("anote").value = s.t || "";
+  $("aopts").innerHTML = a.opts.map((o, i) => `<button role="radio" data-o="${i}" aria-checked="${s.o === i}" tabindex="${i === activeIdx ? 0 : -1}">${o[0]}</button>`).join("");
   st.chart = a.chart || "hyang"; if (st.kind !== "trad") { st.kind = "trad"; if (D) { build("trad"); pose(); } } st.goal = [...a.goal].map(Number); st.note = null; const r = CHART[st.chart].rows; for (let i = 0; i < r.length && !st.note; i++) { const j = r[i][1].findIndex((n) => n[2] === a.goal); if (j >= 0) st.note = [i, j]; }
   apply(a, s.o); look(a.view); settle(); show();
-  if (a.beat && !calm.matches) beat = setInterval(() => { const open = st.goal.join("") === a.goal; st.goal = [...(open ? a.beat : a.goal)].map(Number); show(); }, 1100);
+  $("now").setAttribute("aria-live", a.beat && !calm.matches ? "off" : "polite");
+  if (a.beat && !calm.matches) beat = setInterval(() => { if (!seen || document.hidden) return; const open = st.goal.join("") === a.goal; st.goal = [...(open ? a.beat : a.goal)].map(Number); show(); }, 1100);
 }
-function apply(a, o) { const x = (o !== undefined && a.opts[o][1]) || {}; st.alt = x.alt ? [...x.alt] : [0, 0, 0]; st.lift = x.lift || 1; settle(); need = true; }
+function apply(a, o) { const x = a.opts[o]?.[1] || {}; st.alt = x.alt ? [...x.alt] : [0, 0, 0]; st.lift = x.lift || 1; settle(); need = true; }
+function selectOpt(idx) {
+  const a = ASK[step]; if (!a || a.opts[idx] === undefined) return;
+  const s = said[step] = said[step] || {}; s.o = idx; keep();
+  const btns = [...document.querySelectorAll("#aopts [data-o]")];
+  btns.forEach((x, i) => { const on = i === idx; x.setAttribute("aria-checked", on); x.tabIndex = on ? 0 : -1; });
+  apply(a, idx);
+  return btns[idx];
+}
 function ask(on) {
-  asking = on; document.body.classList.toggle("asking", on); clearInterval(beat); beat = 0; $("charts").hidden = on; $("ask").hidden = !on; if (on) { play(false); showAsk(); } else { st.alt = [0, 0, 0]; st.lift = 1; }
+  asking = on; document.body.classList.toggle("asking", on); clearInterval(beat); beat = 0; $("charts").hidden = on; $("ask").hidden = !on;
+  if (on) { play(false); if (step >= ASK.length) step = 0; showAsk(); }
+  else { st.alt = [0, 0, 0]; st.lift = 1; settle(); $("now").setAttribute("aria-live", timer ? "off" : "polite"); }
   lists(); show(); need = true;
 }
 
 let timer = 0;
-function play(on) { clearInterval(timer); timer = 0; $("play").setAttribute("aria-pressed", on); $("play").textContent = on ? "멈추기" : "차례로 보기"; if (!on) return; const next = () => { let [i, j] = st.note || [0, -1]; const R = CHART[st.chart].rows; if (++j >= R[i][1].length) { j = 0; i = (i + 1) % R.length; } pick(i, j); }; next(); timer = setInterval(next, 1300); }
+function play(on) { clearInterval(timer); timer = 0; $("play").setAttribute("aria-pressed", on); $("play").textContent = on ? "멈추기" : "차례로 보기"; $("now").setAttribute("aria-live", on ? "off" : "polite"); if (!on) return; const next = () => { let [i, j] = st.note || [0, -1]; const R = CHART[st.chart].rows; if (++j >= R[i][1].length) { j = 0; i = (i + 1) % R.length; } pick(i, j); }; next(); timer = setInterval(() => { if (!seen || document.hidden) return; next(); }, 1300); }
 $("six").innerHTML = [1, 2, 3, 4, 5, 6].map((k) => `<button class="h" data-h="${k - 1}" aria-pressed="true">${k}</button>`).join("");
 $("views").innerHTML = Object.keys(VIEW).map((v) => `<button data-v="${v}" aria-pressed="${v === st.view}">${v}</button>`).join("");
+$("aopts").addEventListener("keydown", (e) => {
+  const a = ASK[step]; if (!a) return;
+  const dir = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
+  if (!dir) return;
+  e.preventDefault();
+  const cur = Number(e.target.closest("[data-o]")?.dataset.o ?? said[step]?.o ?? 0);
+  const next = (cur + dir + a.opts.length) % a.opts.length;
+  selectOpt(next)?.focus();
+});
 document.addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
   if (b.id === "goask") { if (!asking) ask(true); }
   else if (b.id === "startask") { ask(true); $("stage").scrollIntoView({ behavior: calm.matches ? "auto" : "smooth", block: "start" }); }
-  else if (d.o) { const s = said[step] = said[step] || {}; s.o = +d.o; keep(); document.querySelectorAll("#aopts [data-o]").forEach((x) => x.setAttribute("aria-checked", x === b)); apply(ASK[step], s.o); }
+  else if (d.o) selectOpt(+d.o);
   else if (b.id === "aprev") { step = Math.max(0, step - 1); showAsk(); } else if (b.id === "anext") { step = Math.min(ASK.length, step + 1); showAsk(); }
   else if (b.id === "acopy") copy();
   else if (b.id === "aback") { ask(false); look("비스듬히"); chart("hyang"); }
@@ -169,16 +189,21 @@ async function start() {
   dark = { in: new THREE.MeshStandardMaterial({ color: 0x2b170c, roughness: 0.8 }), pvc: bambooMaterial(new THREE.CanvasTexture(ivory)), pvcIn: new THREE.MeshStandardMaterial({ color: 0x3a2410, roughness: 0.7 }) }; dark.pvc.roughness = 0.34; dark.pvc.clearcoat = 0.5;
   controls = new OrbitControls(camera, renderer.domElement); controls.enableDamping = !calm.matches; controls.dampingFactor = 0.09; controls.enablePan = false; controls.minDistance = 3; controls.maxDistance = 40; controls.addEventListener("change", () => { need = true; }); controls.addEventListener("start", () => document.querySelectorAll("[data-v]").forEach((x) => x.setAttribute("aria-pressed", false)));
   build(st.kind); st.at = [...st.goal]; st.altAt = [...st.alt]; st.liftAt = st.lift; pose();
-  const size = () => { const w = $("stage").clientWidth, h = $("stage").clientHeight; if (!w || !h) return; const first = camera.aspect === 1; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); if (first || $("views").querySelector("[aria-pressed=true]")) frame(st.view); need = true; }; const ro = new ResizeObserver(size); ro.observe($("stage")); size(); show(); $("wait").remove();
-  let last = performance.now(); renderer.domElement.addEventListener("webglcontextrestored", () => { need = true; });
+  let framed = false;
+  const size = () => { const w = $("stage").clientWidth, h = $("stage").clientHeight; if (!w || !h) return; const first = !framed; framed = true; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); if (first || $("views").querySelector("[aria-pressed=true]")) frame(st.view); need = true; }; const ro = new ResizeObserver(size); ro.observe($("stage")); size(); show(); $("wait").remove();
+  new IntersectionObserver((e) => { seen = e[0].isIntersecting; if (seen) need = true; }).observe($("stage"));
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && seen) need = true; });
+  let last = performance.now(); renderer.domElement.addEventListener("webglcontextrestored", () => { scene.environment?.dispose(); scene.environment = studio(renderer); need = true; });
+  const camR = new THREE.Vector3(), camU = new THREE.Vector3(), camF = new THREE.Vector3();
   renderer.setAnimationLoop((now) => {
-    const dt = Math.min(0.05, (now - last) / 1000); last = now; let moved = false;
-    const go = (at, goal, sec) => { const d = goal - at, s = dt / sec; if (d) moved = true; return Math.abs(d) <= s ? goal : at + Math.sign(d) * s; };
+    const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; if (!seen || document.hidden) return; let moved = false;
+    const go = (at, goal, sec) => { const d = goal - at; if (!d || dt <= 0) return at; moved = true; const s = dt / sec; return Math.abs(d) <= s ? goal : at + Math.sign(d) * s; };
     for (let i = 0; i < 6; i++) st.at[i] = go(st.at[i], st.goal[i], 0.26); for (let i = 0; i < 3; i++) st.altAt[i] = go(st.altAt[i], st.alt[i], 0.45); st.liftAt = go(st.liftAt, st.lift, 0.5);
     if (moved) pose(); controls.update(); if (!need) return; need = false;
     // 빛은 보는 방향을 따라온다
-    const t = controls.target, r = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0), u = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1), f = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 2);
-    light.target.position.copy(t); light.position.copy(t).addScaledVector(r, -3.6).addScaledVector(u, 5).addScaledVector(f, 4.2); rim.target.position.copy(t); rim.position.copy(t).addScaledVector(r, 5).addScaledVector(u, 2).addScaledVector(f, -3); renderer.render(scene, camera); placeMarks();
+    camera.updateMatrixWorld();
+    const t = controls.target; camR.setFromMatrixColumn(camera.matrixWorld, 0); camU.setFromMatrixColumn(camera.matrixWorld, 1); camF.setFromMatrixColumn(camera.matrixWorld, 2);
+    light.target.position.copy(t); light.position.copy(t).addScaledVector(camR, -3.6).addScaledVector(camU, 5).addScaledVector(camF, 4.2); rim.target.position.copy(t); rim.position.copy(t).addScaledVector(camR, 5).addScaledVector(camU, 2).addScaledVector(camF, -3); renderer.render(scene, camera); placeMarks();
   });
   window.__sg = { st, D, set, camera, controls, light, skin, redraw: () => { need = true; } };
 }

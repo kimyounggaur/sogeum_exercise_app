@@ -1,15 +1,23 @@
-"""전통 소금의 음과 운지. 앞서 만든 운지표(gen/build.py)를 그대로 읽어 음마다 하나씩 편다"""
-import re, ast
-SRC=open('/home/claude/work/gen/build.py',encoding='utf-8').read(); tab=lambda n:ast.literal_eval(re.search(rf'^{n} = (\[\[.*?\]\])$',SRC,re.S|re.M).group(1))
+"""전통 소금의 음과 운지. 앞서 만든 운지표(gen/build.py)가 있으면 읽고, 없으면 fingerings.json에서 읽는다"""
+import re, ast, os, json
+_BUILD='/home/claude/work/gen/build.py'
 JUNG={'중청협·고':['중청협','중청고'],'중청이·남':['중청이','중청남']}
-def rows(name,blow,scale):
-    o=[]
-    for nm,han,pitch,f in tab(name):
-        for i,(a,h,p) in enumerate(zip(JUNG.get(nm,nm.split('·')),han.split('|'),pitch.split('·'))): o.append(dict(악계=scale,율명=a,한자=h[1:],청성=int(h[0]),음이름=p,부는법=blow,운지=f.split('|')[min(i,f.count('|'))]))
-    return o
-HY=rows('H_LOW','평취','향악계')+rows('H_HIGH','역취','향악계'); DA=rows('D_LOW','평취','당악계')+rows('D_HIGH','역취','당악계')
-for i,n in enumerate(HY): n['번호']=f'H{i+1:02d}'
-for i,n in enumerate(DA): n['번호']=f'D{i+1:02d}'
+if os.path.exists(_BUILD):
+    SRC=open(_BUILD,encoding='utf-8').read(); tab=lambda n:ast.literal_eval(re.search(rf'^{n} = (\[\[.*?\]\])$',SRC,re.S|re.M).group(1))
+    def rows(name,blow,scale):
+        o=[]
+        for nm,han,pitch,f in tab(name):
+            for i,(a,h,p) in enumerate(zip(JUNG.get(nm,nm.split('·')),han.split('|'),pitch.split('·'))): o.append(dict(악계=scale,율명=a,한자=h[1:],청성=int(h[0]),음이름=p,부는법=blow,운지=f.split('|')[min(i,f.count('|'))]))
+        return o
+    HY=rows('H_LOW','평취','향악계')+rows('H_HIGH','역취','향악계'); DA=rows('D_LOW','평취','당악계')+rows('D_HIGH','역취','당악계')
+    for i,n in enumerate(HY): n['번호']=f'H{i+1:02d}'
+    for i,n in enumerate(DA): n['번호']=f'D{i+1:02d}'
+else:
+    _FJ=next((p for p in (os.path.join(os.path.dirname(os.path.abspath(__file__)),'fingerings.json'),'/home/claude/work/sg/s3/kit/fingerings.json') if os.path.exists(p)),None)
+    if _FJ is None: raise FileNotFoundError('gen/build.py와 fingerings.json을 모두 찾지 못했습니다')
+    _raw=json.load(open(_FJ,encoding='utf-8'))['notes']
+    NOTES_SRC=[dict(번호=n['id'],악계=n['system'],율명=n['name'],한자=n['hanja'],청성=n['cheong']-(n['hanja']=='蕤'),음이름=n['written'],부는법=n['blow'],운지=n['fingering']) for n in _raw]
+    HY=[n for n in NOTES_SRC if n['악계']=='향악계']; DA=[n for n in NOTES_SRC if n['악계']=='당악계']
 NOTES=HY+DA; FING=[]
 for n in NOTES:
     if n['운지'] not in FING: FING.append(n['운지'])

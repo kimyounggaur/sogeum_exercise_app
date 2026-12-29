@@ -7,18 +7,17 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600&family=Noto+Serif+KR:wght@600;700&display=swap">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1815);--ink:light-dark(#14211d,#e8efeb);--soft:light-dark(#52625c,#a3b3ac);--line:light-dark(#cfd9d3,#2b3b35);--field:light-dark(#dcebe2,#15251f);--deep:#17352d;--red:light-dark(#c23a22,#ff8067);--serif:"Noto Serif KR","Nanum Myeongjo",serif}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root{color-scheme:light dark;--bg:#ffffff;--ink:#14211d;--soft:#52625c;--line:#cfd9d3;--field:#dcebe2;--deep:#17352d;--red:#c23a22;--serif:"Noto Serif KR","Nanum Myeongjo",serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0e1815;--ink:#e8efeb;--soft:#a3b3ac;--line:#2b3b35;--field:#15251f;--red:#ff8067}}
+:root[data-theme=light]{color-scheme:light;--bg:#ffffff;--ink:#14211d;--soft:#52625c;--line:#cfd9d3;--field:#dcebe2;--red:#c23a22}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0e1815;--ink:#e8efeb;--soft:#a3b3ac;--line:#2b3b35;--field:#15251f;--red:#ff8067}
+@supports (color:light-dark(#fff,#000)){:root{--bg:light-dark(#ffffff,#0e1815);--ink:light-dark(#14211d,#e8efeb);--soft:light-dark(#52625c,#a3b3ac);--line:light-dark(#cfd9d3,#2b3b35);--field:light-dark(#dcebe2,#15251f);--red:light-dark(#c23a22,#ff8067)}}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;overflow-x:clip;word-break:keep-all;overflow-wrap:break-word}
 .band{padding:clamp(26px,3.6vw,52px) max(5vw,16px)}.in{max-width:1180px;margin:0 auto}
 h1,h2,h3{font-family:var(--serif);line-height:1.25;margin:0;text-wrap:balance}h2{font-size:clamp(23px,2.6vw,31px);margin-bottom:14px}h3{font-size:18px;margin-bottom:6px}p{margin:0;max-width:44em}a{color:inherit}
 button{font:inherit;color:inherit;cursor:pointer}:focus-visible{outline:3px solid #ffb39f;outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-</style>
-</head>
-<body>
-<style>
 .top{background:var(--deep);color:#f2f7f4;padding:clamp(18px,2.4vw,30px) max(5vw,16px) 14px}.top h1{font-size:clamp(28px,3.6vw,42px)}.top p{margin-top:8px;color:#cfe0d8;max-width:44em}.top .in{display:flex;flex-wrap:wrap;gap:14px 28px;align-items:flex-end;justify-content:space-between}.top .in>div{flex:1 1 420px}#startask{min-height:46px;padding:8px 20px;border:0;border-radius:23px;background:#f2f7f4;color:#17352d;font-weight:600}
 #stage{position:relative;height:clamp(340px,56vh,620px);background:radial-gradient(90% 100% at 52% 34%,#3f7062 0,#23493f 48%,#17352d 100%);overflow:hidden;color:#f2f7f4}
 #stage canvas{position:absolute;inset:0;width:100%!important;height:100%!important;display:block;touch-action:none;cursor:grab}
@@ -28,16 +27,6 @@ button{font:inherit;color:inherit;cursor:pointer}:focus-visible{outline:3px soli
 .no{position:absolute;width:24px;height:24px;margin:-12px 0 0 -12px;border-radius:50%;font:600 13px/21px "IBM Plex Sans KR",sans-serif;text-align:center;border:2px solid #fff;pointer-events:none;color:#fff;background:#17352d66}.no.on{background:#d8432b;border-color:#d8432b}.wire{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.wire line{stroke:#ffffffb0;stroke-width:1.2}.no[hidden]{display:none}
 #wait{position:absolute;inset:0;display:grid;place-content:center;gap:10px;text-align:center;background:#17352d center/cover}#wait progress{width:220px;accent-color:#ff9a84}
 @media(max-width:640px){#startask{width:100%}#views{flex-direction:row;flex-wrap:wrap;justify-content:flex-end;left:12px;right:12px;top:10px}#views button{min-height:36px;padding:3px 10px;font-size:13px}#stage{height:62vh;min-height:400px}}
-</style>
-<header class="top"><div class="in"><div><h1>소금 양손 3D</h1>
-<p>국립국악원 교재 사진에 맞춰 쥔 두 손입니다. 음을 누르면 그 운지를 잡고, 끌면 돌려 볼 수 있습니다. 실제 연주와 다른 곳을 알려 주세요.</p></div><button id="startask">강사 확인 시작</button></div></header>
-<div class="work"><section id="stage" aria-label="소금을 쥔 두 손. 끌어서 돌려 봅니다">
-<div id="marks" aria-hidden="true"></div>
-<div id="now" aria-live="polite"><b id="nname">임</b><span id="ninfo">B♭4 · 평취</span></div>
-<div id="views" role="group" aria-label="보는 방향"></div>
-<div id="wait"><span id="wtext">두 손과 소금을 불러오는 중</span><progress id="wbar" max="1" value="0"></progress></div>
-</section>
-<style>
 .pick{background:var(--deep);color:#f2f7f4;padding:14px max(5vw,16px) 26px}.pick .in{display:grid;gap:12px}
 #tabs{display:flex;flex-wrap:wrap;gap:6px}#tabs button{min-height:44px;padding:6px 16px;border:0;border-bottom:3px solid transparent;background:none;color:#bcd2c9;font-weight:500}#tabs button[aria-pressed=true]{color:#fff;border-color:#ff8067}
 .row{display:grid;grid-template-columns:4.6em minmax(0,1fr);gap:8px;align-items:start}.row>span{font-size:14px;color:#bcd2c9;padding-top:12px}.chips{display:flex;flex-wrap:wrap;gap:6px}
@@ -52,7 +41,34 @@ button{font:inherit;color:inherit;cursor:pointer}:focus-visible{outline:3px soli
 .nav{display:flex;align-items:center;gap:14px}.nav button,#acopy{min-height:46px;padding:8px 22px;border-radius:23px;border:1px solid #8fb5a7;background:none;color:#f2f7f4;font-weight:600}.nav #anext,#acopy{background:#f2f7f4;color:#17352d;border-color:#f2f7f4}.nav button:disabled{opacity:.4;cursor:default}.nav span{font-size:15px;color:#cfe0d8;min-width:4em;text-align:center}.go{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:10px}#aback{margin-left:auto;border:0!important;padding:8px 4px!important;text-decoration:underline;text-underline-offset:4px;font-weight:400!important}
 @media(max-width:760px){.asking #stage{position:sticky;top:0;z-index:3;height:42vh;min-height:270px}.asking #tabs{display:none}.asking .pick{padding-top:16px}.asking #now b{font-size:30px}.asking #now span{font-size:14px}.asking #views{display:none}.nav{gap:10px;flex-wrap:wrap}}
 @media(max-width:640px){#tabs #goask{margin-left:0}.row{grid-template-columns:1fr;gap:4px}.row>span{padding-top:2px}#more{margin-left:0}}
+.files{background:var(--field)}
+#gstage{position:relative;aspect-ratio:16/9;max-height:70vh;width:100%;margin-top:18px;border-radius:8px;overflow:hidden;background:#23493f url(img/glb.jpg) center/cover;color:#f2f7f4;display:grid;place-items:end center;padding-bottom:22px}
+#gstage.live{background:radial-gradient(90% 100% at 52% 34%,#3f7062 0,#23493f 48%,#17352d 100%)}#gstage canvas{position:absolute;inset:0;width:100%!important;height:100%!important;display:block;touch-action:pan-y;cursor:grab}
+#gstage.live::after{content:"";position:absolute;inset:auto 0 0 0;height:32%;background:linear-gradient(#0d221c00,#0d221cb8);pointer-events:none}
+#gopen{position:relative;min-height:52px;padding:10px 26px;border:0;border-radius:26px;background:#f2f7f4;color:#17352d;font-weight:600;box-shadow:0 2px 14px #0d221c80}#gopen:disabled{cursor:default}
+#gnow{position:absolute;z-index:1;left:18px;bottom:12px;pointer-events:none;text-shadow:0 1px 8px #0d221c}#gnow b{display:block;font:700 clamp(30px,4.4vw,52px)/1.05 var(--serif)}#gnow span{font-size:15px;color:#dbe8e2}
+#gbar{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}#gbar[hidden]{display:none}#gbar button{min-height:44px;padding:6px 16px;border-radius:22px;border:1px solid #4d7a69;background:none}#gbar button[aria-pressed=true]{background:var(--deep);color:#f2f7f4;border-color:var(--deep)}
+.list{margin:26px 0 0;border-top:2px solid var(--ink)}.list>div{display:grid;grid-template-columns:9em minmax(0,1.25fr) 7em minmax(0,1.5fr);gap:4px 18px;padding:12px 0;border-bottom:1px solid var(--line);align-items:baseline}.list dt,.list dd{margin:0;padding:0;border:0}.list dt{font-weight:600}.list code{font:500 14px/1.5 ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere}.list dd{color:var(--soft);font-size:15px}.list .n{color:var(--ink)}
+.after{margin-top:16px}
+@media(max-width:760px){.list>div{grid-template-columns:minmax(0,1fr) auto}.list dd:nth-of-type(1){grid-column:1/-1;grid-row:2}.list dd:nth-of-type(3){grid-column:1/-1}.list dd:nth-of-type(2){grid-row:1;grid-column:2}#gstage{aspect-ratio:4/5}}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:18px}figure{margin:0}figure img{width:100%;height:auto;aspect-ratio:16/10;object-fit:cover;display:block;border-radius:6px;background:#23493f}figcaption{font-size:14px;color:var(--soft);margin-top:6px}figcaption b{color:var(--ink);font-weight:600}
+dl{margin:0}@media(max-width:640px){.pair{gap:10px;grid-template-columns:1fr}}
+.sum .t{overflow-x:auto}.sum table{width:100%;border-collapse:collapse;margin-top:14px}.sum th,.sum td{padding:10px 14px 10px 0;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}.sum thead tr{border-top:2px solid var(--ink)}.sum th{font-weight:600;font-size:14px;color:var(--soft)}.sum td:nth-child(3),.sum td:nth-child(4){font-weight:600;white-space:nowrap}.sum h3{margin-top:30px}
+@media(max-width:640px){.sum th,.sum td{padding-right:8px;font-size:14px}}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:clamp(20px,4vw,56px)}@media(max-width:760px){.two{grid-template-columns:1fr}}
+.two dl{border-top:2px solid var(--ink)}.two dt{font-weight:600;padding-top:12px}.two dd{margin:0;padding:2px 0 12px;border-bottom:1px solid var(--line);color:var(--soft);font-size:15px}
+ol.st{list-style:none;margin:0;padding:0;border-top:2px solid var(--ink)}ol.st li{padding:12px 0;border-bottom:1px solid var(--line)}ol.st b{display:block}ol.st span{color:var(--soft);font-size:15px}ol.st .on b{color:var(--red)}
 </style>
+</head>
+<body>
+<header class="top"><div class="in"><div><h1>소금 양손 3D</h1>
+<p>국립국악원 교재 사진에 맞춰 쥔 두 손입니다. 음을 누르면 그 운지를 잡고, 끌면 돌려 볼 수 있습니다. 실제 연주와 다른 곳을 알려 주세요.</p></div><button id="startask">강사 확인 시작</button></div></header>
+<div class="work"><section id="stage" aria-label="소금을 쥔 두 손. 끌어서 돌려 봅니다">
+<div id="marks" aria-hidden="true"></div>
+<div id="now" aria-live="polite"><b id="nname">임</b><span id="ninfo">B♭4 · 평취</span></div>
+<div id="views" role="group" aria-label="보는 방향"></div>
+<div id="wait"><span id="wtext">두 손과 소금을 불러오는 중</span><progress id="wbar" max="1" value="0"></progress></div>
+</section>
 <section class="pick" aria-label="음 고르기"><div class="in">
 <div id="tabs" role="group" aria-label="운지표와 강사 확인"></div>
 <div id="charts"><div id="lists"></div>
@@ -65,21 +81,9 @@ button{font:inherit;color:inherit;cursor:pointer}:focus-visible{outline:3px soli
 </div>
 </div></section>
 </div>
-<style>
-.files{background:var(--field)}
-#gstage{position:relative;aspect-ratio:16/9;max-height:70vh;width:100%;margin-top:18px;border-radius:8px;overflow:hidden;background:#23493f url(img/glb.jpg) center/cover;color:#f2f7f4;display:grid;place-items:end center;padding-bottom:22px}
-#gstage.live{background:radial-gradient(90% 100% at 52% 34%,#3f7062 0,#23493f 48%,#17352d 100%)}#gstage canvas{position:absolute;inset:0;width:100%!important;height:100%!important;display:block;touch-action:pan-y;cursor:grab}
-#gstage.live::after{content:"";position:absolute;inset:auto 0 0 0;height:32%;background:linear-gradient(#0d221c00,#0d221cb8);pointer-events:none}
-#gopen{position:relative;min-height:52px;padding:10px 26px;border:0;border-radius:26px;background:#f2f7f4;color:#17352d;font-weight:600;box-shadow:0 2px 14px #0d221c80}#gopen:disabled{cursor:default}
-#gnow{position:absolute;z-index:1;left:18px;bottom:12px;pointer-events:none;text-shadow:0 1px 8px #0d221c}#gnow b{display:block;font:700 clamp(30px,4.4vw,52px)/1.05 var(--serif)}#gnow span{font-size:15px;color:#dbe8e2}
-#gbar{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}#gbar[hidden]{display:none}#gbar button{min-height:44px;padding:6px 16px;border-radius:22px;border:1px solid #4d7a69;background:none}#gbar button[aria-pressed=true]{background:var(--deep);color:#f2f7f4;border-color:var(--deep)}
-.list{margin:26px 0 0;border-top:2px solid var(--ink)}.list>div{display:grid;grid-template-columns:9em minmax(0,1.25fr) 7em minmax(0,1.5fr);gap:4px 18px;padding:12px 0;border-bottom:1px solid var(--line);align-items:baseline}.list dt,.list dd{margin:0;padding:0;border:0}.list dt{font-weight:600}.list code{font:500 14px/1.5 ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere}.list dd{color:var(--soft);font-size:15px}.list .n{color:var(--ink)}
-.after{margin-top:16px}
-@media(max-width:760px){.list>div{grid-template-columns:minmax(0,1fr) auto}.list dd:nth-of-type(1){grid-column:1/-1;grid-row:2}.list dd:nth-of-type(3){grid-column:1/-1}.list dd:nth-of-type(2){grid-row:1;grid-column:2}#gstage{aspect-ratio:4/5}}
-</style>
 <section class="band files" id="glb"><div class="in"><h2>전통 소금 GLB를 만들었습니다</h2>
 <p>음마다 손을 따로 만들지 않고, 손가락 여섯 개를 여닫는 뼈대 한 벌에 44음의 운지 자료를 담았습니다. 아래 화면은 웹앱에 넣는 파일을 그대로 연 것입니다.</p>
-<div id="gstage" role="region" aria-label="앱용 GLB. 끌어서 돌려 봅니다"><button id="gopen">앱용 파일 열기 (2.8MB)</button><div id="gnow" aria-live="polite"></div></div>
+<div id="gstage" role="region" aria-label="앱용 GLB. 끌어서 돌려 봅니다"><button id="gopen">앱용 파일 열기 (2.8MB)</button><div id="gnow" aria-live="polite"><b id="gname"></b><span id="ginfo"></span></div></div>
 <div id="gbar" role="group" aria-label="차례로 짚기" hidden><button data-g="향악계" aria-pressed="false">향악계 차례로</button><button data-g="당악계" aria-pressed="false">당악계 차례로</button><button data-g="-">이전 음</button><button data-g="+">다음 음</button></div>
 <dl class="list">
 <div><dt>웹앱</dt><dd class="n"><code>Sogeum_Trad_Hands_web.glb</code></dd><dd>2.8MB</dd><dd>2K 피부, 클립 23개. 손가락을 움직이는 코드 <code>sogeum-rig.js</code>와 함께 씁니다</dd></div>
@@ -89,10 +93,6 @@ button{font:inherit;color:inherit;cursor:pointer}:focus-visible{outline:3px soli
 <div><dt>다른 3D 프로그램</dt><dd class="n"><code>운지별</code> 폴더의 15개</dd><dd>각 4.4MB</dd><dd>운지 하나에서 멈춘 장면입니다. 뼈대와 압축이 없습니다</dd></div>
 <div><dt>음 자료</dt><dd class="n"><code>fingerings.json</code></dd><dd>44음</dd><dd>운지, 평취와 역취, 적는 음과 실제 소리, 클립 이름</dd></div></dl>
 <p class="after">파일은 대화로 보낸 압축 파일에 있습니다.</p></div></section>
-<style>
-.pair{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:18px}figure{margin:0}figure img{width:100%;height:auto;aspect-ratio:16/10;object-fit:cover;display:block;border-radius:6px;background:#23493f}figcaption{font-size:14px;color:var(--soft);margin-top:6px}figcaption b{color:var(--ink);font-weight:600}
-dl{margin:0}@media(max-width:640px){.pair{gap:10px;grid-template-columns:1fr}}
-</style>
 <section class="band" id="png"><div class="in"><h2>44음을 PNG로도 만들었습니다</h2>
 <p>운지 15가지를 네 시점에서 그린 투명 배경 그림(2048 × 1280)과, 음 이름과 막는 지공을 적은 44음 그림입니다. 한 시점 안에서는 카메라가 움직이지 않아, 그림을 같은 자리에서 바꾸면 손가락만 움직입니다. 아래는 청황(향악계)입니다.</p>
 <div class="pair"><figure><img src="img/v1.jpg" width="1600" height="1000" alt="관 끝 쪽에서 비스듬히 본 청황 운지" loading="lazy"><figcaption><b>비스듬히</b> 열린 지공이 가장 잘 보이는 기본 시점</figcaption></figure><figure><img src="img/v2.jpg" width="1600" height="1000" alt="맞은편에서 본 청황 운지" loading="lazy"><figcaption><b>맞은편</b> 학생이 선생님을 마주 본 모습</figcaption></figure>
@@ -101,10 +101,6 @@ dl{margin:0}@media(max-width:640px){.pair{gap:10px;grid-template-columns:1fr}}
 <p>블렌더로 그린 그림입니다. 지문과 주름, 대나무 결은 모두 계산으로 만든 무늬이며 실제 사람이나 악기를 찍은 것이 아닙니다.</p>
 <div class="pair"><figure><img src="img/tip.jpg" width="1600" height="1000" alt="지공을 막은 왼손 중지 끝과 실을 감은 자리, 대나무 마디" loading="lazy"><figcaption>지공을 막은 왼손 중지. 눌린 살과 손톱 끝의 색이 옅어집니다</figcaption></figure><figure><img src="img/left.jpg" width="1600" height="1000" alt="연주자 쪽 위에서 본 왼손" loading="lazy"><figcaption>연주자 쪽 위에서 본 왼손</figcaption></figure>
 <figure><img src="img/thumb.jpg" width="1600" height="1000" alt="관을 받친 왼손 엄지와 손바닥" loading="lazy"><figcaption>관을 받친 왼손 엄지와 손바닥</figcaption></figure><figure><img src="img/back.jpg" width="1600" height="1000" alt="오른손 등과 손가락 마디" loading="lazy"><figcaption>오른손 등의 힘줄과 마디 주름</figcaption></figure></div></div></section>
-<style>
-.sum .t{overflow-x:auto}.sum table{width:100%;border-collapse:collapse;margin-top:14px}.sum th,.sum td{padding:10px 14px 10px 0;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}.sum thead tr{border-top:2px solid var(--ink)}.sum th{font-weight:600;font-size:14px;color:var(--soft)}.sum td:nth-child(3),.sum td:nth-child(4){font-weight:600;white-space:nowrap}.sum h3{margin-top:30px}
-@media(max-width:640px){.sum th,.sum td{padding-right:8px;font-size:14px}}
-</style>
 <section class="band sum"><div class="in"><h2>파일과 자세를 모두 검사했습니다</h2>
 <h3>파일</h3>
 <div class="t"><table><thead><tr><th>잰 것</th><th>기준</th><th>결과</th></tr></thead><tbody>
@@ -126,11 +122,6 @@ dl{margin:0}@media(max-width:640px){.pair{gap:10px;grid-template-columns:1fr}}
 <tr><td>두 손 사이(최소)</td><td>3mm 이상</td><td>10.5mm</td><td>14.4mm</td></tr>
 </tbody></table></div>
 <p class="after">국립국악원 교재 64쪽 사진 6·7과 견주면 손바닥과 손가락 마디의 방향이 왼손은 평균 11°, 오른손은 평균 10° 다릅니다. 교재 사진끼리도 24~30° 다릅니다.</p></div></section>
-<style>
-.two{display:grid;grid-template-columns:1fr 1fr;gap:clamp(20px,4vw,56px)}@media(max-width:760px){.two{grid-template-columns:1fr}}
-.two dl{border-top:2px solid var(--ink)}.two dt{font-weight:600;padding-top:12px}.two dd{margin:0;padding:2px 0 12px;border-bottom:1px solid var(--line);color:var(--soft);font-size:15px}
-ol.st{list-style:none;margin:0;padding:0;border-top:2px solid var(--ink)}ol.st li{padding:12px 0;border-bottom:1px solid var(--line)}ol.st b{display:block}ol.st span{color:var(--soft);font-size:15px}ol.st .on b{color:var(--red)}
-</style>
 <section class="band"><div class="in two"><div><h2>순서</h2><ol class="st">
 <li><b>자세 확정</b><span>계산과 사진 대조는 마쳤고 강사 확인이 남았습니다</span></li>
 <li><b>손 초고도화</b><span>손톱, 4K 피부, 마디 주름, 아래팔을 새로 만들었습니다</span></li>

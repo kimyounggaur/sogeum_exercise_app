@@ -59,8 +59,9 @@ class Shade:
 def materials(G,s,tex):
     """tex: 그림 파일. 피부, 손톱, 팔 끝"""
     k=s.side; return dict(skin=G.material(f'Skin_{k}',tex['color'],tex['normal'],tex['orm'],occ=False,spec=.85),nail=G.material(f'Nail_{k}',tex['color'],tex['normal'],tex['orm'],occ=False,coat=(.16,.18)),arm=G.material(f'SkinEnd_{k}',tex['arm'],tex['armn'],None,rough=.51,occ=False,spec=.85,alpha='BLEND',clamp=1))
-def rig(G,s,tex,parent=None,shade=None,keep={}):
+def rig(G,s,tex,parent=None,shade=None,keep=None):
     """뼈대, 살, 손톱, 팔 끝. 돌려주는 값: 관절 노드 번호, 메시 노드 번호, 차이 모양 이름"""
+    if keep is None: keep={}
     k=s.side; num=NUM[k]; m=materials(G,s,tex); top=G.node(HAND[k],parent,extras=dict(name=KO[k])); Lc=s.local((0,0,0)); jn=[None]*len(s.names)
     for i in s.order: q=quat(Lc[i,:3,:3]); jn[i]=G.node(f'{k}_{s.names[i]}',top if s.parent[i]<0 else jn[s.parent[i]],translation=[float(x)/1000 for x in Lc[i,:3,3]],rotation=[float(x) for x in q])
     I=s.inv.copy(); I[:,:3,3]/=1000; ib=G.acc(I.transpose(0,2,1).reshape(-1,16),'MAT4'); G.j['skins'].append(dict(name=f'{k}_Skin',joints=jn,inverseBindMatrices=ib,skeleton=jn[s.order[0]])); sk=len(G.j['skins'])-1

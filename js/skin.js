@@ -43,9 +43,9 @@ export function skinMaterial(map, normalMap, ortMap) {
         vec3 eye = normalize(vViewPosition); normal = normalize(mix(normal, nonPerturbedNormal, 0.75 * (1.0 - smoothstep(0.1, 0.5, dot(nonPerturbedNormal, eye))))); normal = normalize(normal + eye * max(0.0, 0.1 - dot(normal, eye)));
         gSoftN = normalize(mix(nonPerturbedNormal, normal, 0.28));`)
       .replace("#include <lights_physical_pars_fragment>", direct).replace("#include <shadowmap_pars_fragment>", soft)
-      .replace("#include <lights_fragment_begin>", chunk.lights_fragment_begin.replace(/directLight\.color \*= \( directLight\.visible && receiveShadow \) \? (getShadow\([^;]*\)) : 1\.0;/, "directLight.color *= ( directLight.visible && receiveShadow ) ? pow( vec3( $1 ), vec3( 0.55, 0.95, 1.15 ) ) : vec3( 1.0 );"))
+      .replace("#include <lights_fragment_begin>", chunk.lights_fragment_begin.replace(/directLight\.color \*= \( directLight\.visible && receiveShadow \) \? (getShadow\([^;]*\)) : 1\.0;/g, "directLight.color *= ( directLight.visible && receiveShadow ) ? pow( max( vec3( $1 ), vec3( 1e-5 ) ), vec3( 0.55, 0.95, 1.15 ) ) : vec3( 1.0 );"))
       .replace("#include <aomap_fragment>", `#include <aomap_fragment>
-        float occ = clamp(vAo * 1.18, 0.0, 1.0) * mix(1.0, gOrt.r, 0.8); vec3 shade = pow(vec3(occ), vec3(0.72, 1.0, 1.16)); float gloss = clamp(occ * occ * 1.1, 0.0, 1.0);
+        float occ = clamp(vAo * 1.18, 0.0, 1.0) * mix(1.0, gOrt.r, 0.8); vec3 shade = pow(max(vec3(occ), vec3(1e-5)), vec3(0.72, 1.0, 1.16)); float gloss = clamp(occ * occ * 1.1, 0.0, 1.0);
         reflectedLight.indirectDiffuse *= shade; reflectedLight.directDiffuse *= mix(vec3(1.0), shade, 0.35); reflectedLight.indirectSpecular *= gloss; reflectedLight.directSpecular *= mix(1.0, gloss, 0.5);
         clearcoatSpecularIndirect *= gloss; clearcoatSpecularDirect *= mix(1.0, gloss, 0.5);`);
   };
@@ -57,8 +57,10 @@ export function studio(renderer) {
   const x = c.getContext("2d"), g = x.createLinearGradient(0, 0, 0, 256);
   for (const [p, v] of [[0, "#eef1ee"], [0.25, "#c4cbc6"], [0.45, "#87918b"], [0.6, "#5e6259"], [0.8, "#83796a"], [1, "#958672"]]) g.addColorStop(p, v);
   x.fillStyle = g; x.fillRect(0, 0, 4, 256); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
-  s.add(new THREE.Mesh(new THREE.SphereGeometry(20, 32, 32), new THREE.MeshBasicMaterial({ map: t, side: THREE.BackSide })));
-  const panel = (w, h, color, k, at) => { const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(k), side: THREE.DoubleSide })); p.position.set(...at); p.lookAt(0, 0, 0); s.add(p); };
+  const temp = [];
+  const domeGeo = new THREE.SphereGeometry(20, 32, 32), domeMat = new THREE.MeshBasicMaterial({ map: t, side: THREE.BackSide });
+  temp.push(domeGeo, domeMat); s.add(new THREE.Mesh(domeGeo, domeMat));
+  const panel = (w, h, color, k, at) => { const geo = new THREE.PlaneGeometry(w, h), mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(k), side: THREE.DoubleSide }), p = new THREE.Mesh(geo, mat); temp.push(geo, mat); p.position.set(...at); p.lookAt(0, 0, 0); s.add(p); };
   panel(7, 6, 0xfff4e8, 4.6, [-6, 7, 6]); panel(3, 7, 0xe9f2ee, 2.0, [9, 3, 2]); panel(9, 3, 0xffffff, 1.8, [1, 8, -6]);
-  const e = pm.fromScene(s, 0.02).texture; pm.dispose(); return e;
+  const rt = pm.fromScene(s, 0.02); pm.dispose(); t.dispose(); for (const o of temp) o.dispose(); return rt.texture;
 }

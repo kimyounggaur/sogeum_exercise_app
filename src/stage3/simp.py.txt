@@ -8,7 +8,7 @@ def lighten(s,body_n,end_n=420,wn=.012,wr=.004):
     """s: 풀어 둔 master 손. 살의 면만 줄인다"""
     body,end,at=split_arm(s); F,uv=s.faces(),s.corner_uv(); out=[]; N_=s.BN; rel=sum(s.M[f'release{i}'] for i in range(3))
     for m,n in ((body,body_n),(end,end_n)): vi,vu,vf=expand(F[m],uv[m]); f=run(s.B[vi],np.c_[N_[vi],rel[vi]],vf,n,wn,wr); out.append((vi[f],vu[f],len(f)))
-    G=np.concatenate([o[0] for o in out]); U=np.concatenate([o[1] for o in out]); flip=s.side=='L'; s.F=G[:,::-1] if flip else G; s.uvc=U[:,::-1] if flip else U; b2=np.zeros(len(G),bool); b2[:out[0][2]]=True; s.split=(b2,~b2,at); s.f_full=(F,uv); s.pl=[]; return s
+    G=np.concatenate([o[0] for o in out]); U=np.concatenate([o[1] for o in out]); flip=s.side=='L'; s.F=G[:,::-1] if flip else G; s.uvc=U[:,::-1] if flip else U; b2=np.zeros(len(G),bool); b2[:out[0][2]]=True; s.split=(b2,~b2,at); s.f_full=(F,uv); s.pl=None; return s
 if __name__=='__main__':
     for k in 'LR':
         s=Side(k,'master').solve(tr=[.18]*3)

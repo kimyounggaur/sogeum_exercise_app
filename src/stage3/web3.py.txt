@@ -10,7 +10,7 @@ def jp(src,name,size=None,q=88,sub=0):
 def tubetex(fn,e,k=1):
     return dict(color=fn(TX3+'bamboo_color.png','bamboo_color.'+e,(4096//k,1024//k),88),normal=fn(TX3+'bamboo_normal_web.png','bamboo_normal.'+e,(4096//k,1024//k),88),orm=fn(TX3+'bamboo_orm.png','bamboo_orm.'+e,(2048//k,512//k),78),icolor=fn(TX3+'inner_color.png','inner_color.'+e,(512,512),84),inormal=fn(TX3+'inner_normal.png','inner_normal.'+e,(512,512),84),iorm=fn(TX3+'inner_orm.png','inner_orm.'+e,(64,64),84),tcolor=fn(TX3+'thread_color.png','thread_color.'+e,(512,128),86),tnormal=fn(TX3+'thread_normal_web.png','thread_normal.'+e,(512,128),90),torm=fn(TX3+'thread_orm.png','thread_orm.'+e,(256,64),84))
 TX3='/home/claude/work/sg/s3/tex/'
-def handtex(k,fn,e): return dict(color=fn(TX3+f'hand2k_{k}_color.png',f'hand_{k}_color.{e}',None,92 if e=='webp' else 88),normal=fn(TX3+f'hand2kf_{k}_normal.png',f'hand_{k}_normal.{e}',None,90 if e=='webp' else 82),orm=fn(TX3+f'hand1k_{k}_orm.png',f'hand_{k}_orm.{e}',None,78))
+def handtex(k,fn,e): np_=TX3+f'hand2kf_{k}_normal.png'; np_=np_ if os.path.exists(np_) else TX3+f'hand2k_{k}_normal.png'; return dict(color=fn(TX3+f'hand2k_{k}_color.png',f'hand_{k}_color.{e}',None,92 if e=='webp' else 88),normal=fn(np_,f'hand_{k}_normal.{e}',None,90 if e=='webp' else 82),orm=fn(TX3+f'hand1k_{k}_orm.png',f'hand_{k}_orm.{e}',None,78))
 def armtex(k,e):
     s=(1024,154); a=webp(TX3+f'arm_{k}_color.png',f'arm_{k}_color.webp',s,88) if e=='webp' else None
     if a is None: Image.open(TX3+f'arm_{k}_color.png').resize((768,116),Image.LANCZOS).save(W2+f'arm_{k}_color.png',optimize=True); a=W2+f'arm_{k}_color.png'
@@ -21,7 +21,8 @@ col=lambda a,p,r:np.clip((1-.62*(1-np.clip(a*1.18,0,1)[:,None]**TINT))*(1+p[:,No
 def nailz(s):
     """손톱 정점의 끝 쪽 정도(0~1), 손가락 번호"""
     o,f_=[],[]
-    for k,f in enumerate(s.f.pl): V=s.f.pl[f][0]; n=s.f.NL[f]; t=np.clip((n.zf+4.6-V[:,2])/2.6,0,1); o.append(t*t*(3-2*t)*.75); f_.append(np.full(len(V),F3.index(f) if f in F3 else -1))
+    pl=getattr(s,'pl',None) or s.f.pl
+    for k,f in enumerate(pl): V=pl[f][0]; n=s.f.NL[f]; t=np.clip((n.zf+4.6-V[:,2])/2.6,0,1); o.append(t*t*(3-2*t)*.75); f_.append(np.full(len(V),F3.index(f) if f in F3 else -1))
     return np.concatenate(o),np.concatenate(f_)
 class Light:
     """앱용 손의 그늘과 색. 살 정점은 쓰는 것만 잰다"""
@@ -51,11 +52,11 @@ def lean(pl,na,nr):
     V,F,uv,n=pl; n=n.copy(); top=n[1+(nr-1)*na:1+nr*na]
     for r in range(nr,(len(V)-1)//na): i=slice(1+r*na,1+(r+1)*na); n[i]=nz(.8*top+.3*n[i])
     return V,F,uv,n
-def plates(s,na=40,nr=6): s.f.pl={f:lean(N.plate(na,nr),na,nr) for f,N in s.f.NL.items()}
+def plates(s,na=40,nr=6): pl={f:lean(N.plate(na,nr),na,nr) for f,N in s.f.NL.items()}; s.pl=pl; return pl
 def lights(n=28000):
     S=sides('master')
     for k in 'LR': lighten(S[k],n)
-    plates(S['L']); return S
+    pl=plates(S['L']); S['R'].pl=pl; return S
 def web():
     S=lights(); C=shades(S); G=GLB('소금(전통)과 양손: 앱용',LIC); inst.add(G,'web',tubetex(webp,'webp')); keep={}; R={k:(S[k],rig(G,S[k],dict(handtex(k,webp,'webp'),**armtex(k,'webp')),None,C[k],keep)) for k in 'LR'}; c=Clips(G,R); c.fingerings(); c.holes(); c.scale('Scale_Hyangak',HY,'향악계'); c.scale('Scale_Dangak',DA,'당악계'); G.j['scenes'][0]['extras']=meta(R); n=G.save('/home/claude/work/sg/s3/tmp/web_raw.glb'); vmap('web_raw',keep); vmap('Sogeum_Trad_Hands_web',keep); print('web(압축 전)',round(n/1e6,2),'MB, 그림',round(sum(os.path.getsize(p) for p in G.imgs)/1e6,2),'MB')
 def fname(i,f): L_=label(f); return f'{i+1:02d}_{f}_'+'_'.join(f"{a[:2]} {' '.join(L_[a])}" for a in ('향악계','당악계') if L_[a])

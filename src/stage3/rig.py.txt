@@ -50,7 +50,7 @@ class Side:
         """손톱(실제 좌표): V, N, UV, F, 뼈. 단단한 판이라 끝마디 뼈만 따른다"""
         if s.level=='master':
             G=s.h.fk(s.b.pose(s.side,up),None); M=np.array(s.b.D[s.side]['matrix']); O=[[],[],[],[],[]]; n=0
-            for k,(V,F,uv,nn) in s.f.pl.items(): j=s.h.jid[BN[k]]; R=M[:3,:3]@G[j][:3,:3]; O[0].append((V@R.T+M[:3,:3]@(G[j][:3,3]*1000)+M[:3,3])*s.mir); O[1].append((nn@R.T)*s.mir); O[2].append(uv); O[3].append((F[:,::-1] if s.side=='L' else F)+n); O[4].append(np.full(len(V),j)); n+=len(V)
+            for k,(V,F,uv,nn) in (getattr(s,'pl',None) or s.f.pl).items(): j=s.h.jid[BN[k]]; R=M[:3,:3]@G[j][:3,:3]; O[0].append((V@R.T+M[:3,:3]@(G[j][:3,3]*1000)+M[:3,3])*s.mir); O[1].append((nn@R.T)*s.mir); O[2].append(uv); O[3].append((F[:,::-1] if s.side=='L' else F)+n); O[4].append(np.full(len(V),j)); n+=len(V)
             return [np.concatenate(o) for o in O]
         X=s.b.raw(s.side,up); N=s.normals(X,up); j=np.concatenate([np.full(s.nv,s.h.jid[BN[f]]) for f in FN]); return [X[s.nidx],N[s.nidx],s.nuv,s.nF[:,::-1] if s.side=='L' else s.nF,j]
     def solve(s,pairs=True,tr=None):

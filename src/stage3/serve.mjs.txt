@@ -1,7 +1,17 @@
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { chromium } from 'playwright-core';
 const T = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.glb': 'model/gltf-binary', '.html': 'text/html', '.wasm': 'application/wasm' };
 export async function open(w = 1200, h = 750, errs = []) {
-  const srv = http.createServer((q, s) => { let p = decodeURIComponent(q.url.split('?')[0]); const f = p.startsWith('/glb/') || p.startsWith('/tmp/') ? path.join('/home/claude/work/sg/s3', p) : path.join('/home/claude/work/sg/s3/node', p); if (!fs.existsSync(f)) { s.statusCode = 404; return s.end(); } s.setHeader('content-type', T[path.extname(f)] || 'application/octet-stream'); fs.createReadStream(f).pipe(s); }); await new Promise((r) => srv.listen(0, r));
+  const srv = http.createServer((q, s) => {
+    let p;
+    try { p = decodeURIComponent(q.url.split('?')[0]); } catch { s.statusCode = 400; return s.end(); }
+    if (!p.startsWith('/')) p = '/' + p;
+    const root = path.resolve(p.startsWith('/glb/') || p.startsWith('/tmp/') ? '/home/claude/work/sg/s3' : '/home/claude/work/sg/s3/node');
+    const f = path.resolve(root, '.' + p);
+    if (f !== root && !f.startsWith(root + path.sep)) { s.statusCode = 403; return s.end(); }
+    if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) { s.statusCode = 404; return s.end(); }
+    s.setHeader('content-type', T[path.extname(f)] || 'application/octet-stream'); fs.createReadStream(f).pipe(s);
+  });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
   const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox'] }), p = await b.newPage({ viewport: { width: w, height: h } });
   p.on('console', (m) => ['error', 'warning'].includes(m.type()) && !/GPU stall|swiftshader|GL Driver/i.test(m.text()) && errs.push(m.text())); p.on('pageerror', (e) => errs.push(String(e)));
   return { p, errs, url: (f) => `http://localhost:${srv.address().port}/view.html?f=${f}`, close: async () => { await b.close(); srv.close(); } };

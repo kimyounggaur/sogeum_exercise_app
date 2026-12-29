@@ -12,8 +12,9 @@ const ease = (u) => u * u * (3 - 2 * u);
 
 export class SogeumRig {
   constructor(gltf) {
-    const data = gltf.scene.userData.sogeum, find = (name) => gltf.scene.getObjectByName(name);
-    this.notes = data.notes || [];     // 44음. id, system(향악계·당악계), name, pitch, midi, blow(평취·역취), fingering
+    const data = gltf?.scene?.userData?.sogeum, find = (name) => gltf.scene.getObjectByName(name);
+    if (!data || !data.rig || !data.rig.fingers) throw new Error("소금 리깅 정보가 없는 GLB입니다");
+    this.notes = data.notes || [];     // 44음. id, system(향악계·당악계), name, written, sounding, midi, blow(평취·역취), fingering
     this.seconds = 0.14;               // 손가락 하나가 다 들리는 데 걸리는 시간
     this.lift = [0, 0, 0, 0, 0, 0];    // 지공마다 손가락을 든 정도. 0 막음, 1 엶
     this.goal = [0, 0, 0, 0, 0, 0];
@@ -22,7 +23,7 @@ export class SogeumRig {
       hole: hole - 1, until: f.release_until, morphs: f.morphs, meshes: meshes(f.hand),
       joints: Object.entries(f.joints).map(([name, q]) => ({ node: find(name), closed: quat(q.closed), open: quat(q.open) })),
     }));
-    this.pairs = data.rig.pairs.map((p) => ({ holes: p.holes.map((h) => h - 1), morph: p.morph, meshes: meshes(p.mesh[0]) }));
+    this.pairs = (data.rig.pairs || []).map((p) => ({ holes: p.holes.map((h) => h - 1), morph: p.morph, meshes: meshes(p.mesh[0]) }));
     this.pose();
   }
 
@@ -33,7 +34,7 @@ export class SogeumRig {
 
   // 고른 운지로 손가락을 보낸다. now가 참이면 바로 바꾼다
   play(key, system, now = false) {
-    const code = /^[01]{6}$/.test(key) ? key : this.find(key, system)?.fingering;
+    const code = typeof key === "string" && /^[01]{6}$/.test(key) ? key : this.find(key, system)?.fingering;
     if (!code) throw new Error(`소금 운지표에 없는 음입니다: ${key}`);
     this.goal = [...code].map((c) => 1 - c);
     if (now) { this.lift = [...this.goal]; this.pose(); }
@@ -42,10 +43,13 @@ export class SogeumRig {
 
   // 손가락을 dt초만큼 옮긴다. 움직였으면 참을 돌려준다
   update(dt) {
+    if (!(dt > 0)) return false;
     let moved = false;
+    const step = this.seconds > 0 ? dt / this.seconds : Infinity;
     this.lift = this.lift.map((at, i) => {
-      const d = this.goal[i] - at, step = dt / this.seconds;
-      if (d) moved = true;
+      const d = this.goal[i] - at;
+      if (!d) return at;
+      moved = true;
       return Math.abs(d) <= step ? this.goal[i] : at + Math.sign(d) * step;
     });
     if (moved) this.pose();

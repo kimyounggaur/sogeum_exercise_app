@@ -5,3 +5,9 @@ VIEW4={'비스듬히':dict(az=30,el=32,at=(212,-17,6),dist=1150,width=318),
  '연주자 눈':dict(az=0,el=52,at=(222,-16,14),dist=1100,width=306),
  '왼손':dict(az=6,el=49,at=(154,-2,-10),dist=1000,width=188)}
 KEY={'비스듬히':'v1','맞은편':'v2','연주자 눈':'v3','왼손':'v4'}
+if __name__=='__main__':
+    import json,os,sys
+    out=sys.argv[1] if len(sys.argv)>1 else '/home/claude/work/sg/s4/views.json'
+    os.makedirs(os.path.dirname(os.path.abspath(out)),exist_ok=True)
+    json.dump({KEY[k]:v for k,v in VIEW4.items()},open(out,'w',encoding='utf-8'),ensure_ascii=False,indent=1)
+    print(out)
